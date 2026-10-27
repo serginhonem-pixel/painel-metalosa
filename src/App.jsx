@@ -1,9 +1,6 @@
 ﻿import React, { useState, useEffect, useMemo, useRef } from 'react';
 import funcionariosBase from './data/funcionarios.json';
-import faturamentoData from './data/faturamento.json';
-import devolucaoData from './data/devolucao.json';
-import clientesData from './Faturamento/clientes.json';
-import produtosData from './data/produtos.json';
+import { faturamentoData, devolucaoData, clientesData, produtosData } from './data/legadoVazio';
 import custosData from './data/custos.json';
 import custosPrevanoData from './data/custos_prevano.json';
 import custosIndiretosData from './data/custos_indiretos.json';
@@ -103,16 +100,21 @@ const normalizarCategoriaOs = (categoria) => {
   return canonica || categoria;
 };
 
-const ITENS_MENU = [
-  { id: 'dashboard-tv', label: 'Dashboard TV', icon: LayoutDashboard },
-  { id: 'executivo', label: 'Painel Executivo', icon: LayoutDashboard },
-  { id: 'faturamento', label: 'Faturamento', icon: DollarSign },
-  { id: 'custos', label: 'Custos', icon: Layers },
+// Faturamento, custos, MRP, rastreabilidade, absenteismo e TV migraram para o Sankhya.
+// Os dados historicos estao no HTML de arquivo. Mude para true para religar as abas.
+const MODULOS_LEGADOS_ATIVOS = false;
+
+const ITENS_MENU_TODOS = [
+  { id: 'dashboard-tv', label: 'Dashboard TV', icon: LayoutDashboard, legado: true },
+  { id: 'executivo', label: 'Painel Executivo', icon: LayoutDashboard, legado: true },
+  { id: 'faturamento', label: 'Faturamento', icon: DollarSign, legado: true },
+  { id: 'custos', label: 'Custos', icon: Layers, legado: true },
   { id: 'manutencao', label: 'Manutencao', icon: Wrench },
-  { id: 'mrp-aco', label: 'Planejamento Aço', icon: ShoppingCart },
-  { id: 'rastreabilidade', label: 'Escada', icon: ScanLine },
+  { id: 'mrp-aco', label: 'Planejamento Aço', icon: ShoppingCart, legado: true },
+  { id: 'rastreabilidade', label: 'Escada', icon: ScanLine, legado: true },
   { id: 'configuracao', label: 'Configuração Global', icon: Settings },
 ];
+const ITENS_MENU = ITENS_MENU_TODOS.filter((item) => MODULOS_LEGADOS_ATIVOS || !item.legado);
 
 const MANUTENCAO_KPIS = [];
 const MANUTENCAO_PARADAS = [];
@@ -952,12 +954,12 @@ export default function App() {
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [loginError, setLoginError] = useState('');
-  const [abaAtiva, setAbaAtiva] = useState('executivo');
+  const [abaAtiva, setAbaAtiva] = useState(MODULOS_LEGADOS_ATIVOS ? 'executivo' : 'manutencao');
   const [subAbaGestao, setSubAbaGestao] = useState('lista');
   const [subAbaConfig, setSubAbaConfig] = useState('processos');
   const [subAbaFaturamento, setSubAbaFaturamento] = useState('atual');
   const [subAbaManutencao, setSubAbaManutencao] = useState('resumo');
-  const [dashboardView, setDashboardView] = useState('faturamento');
+  const [dashboardView, setDashboardView] = useState(MODULOS_LEGADOS_ATIVOS ? 'faturamento' : 'manutencao');
   const [dashboardFilialIndex, setDashboardFilialIndex] = useState(0);
   const [metaFilialMap, setMetaFilialMap] = useState(() => {
     try {
@@ -1717,7 +1719,7 @@ export default function App() {
     return ITENS_MENU;
   }, [isManutencaoOnly]);
 
-  const MENU_MOBILE_PRINCIPAL_IDS = ['dashboard-tv', 'executivo', 'faturamento', 'manutencao'];
+  const MENU_MOBILE_PRINCIPAL_IDS = ['dashboard-tv', 'executivo', 'faturamento', 'manutencao', 'configuracao'];
   const menuItemsPrincipais = useMemo(
     () => menuItems.filter((item) => MENU_MOBILE_PRINCIPAL_IDS.includes(item.id)),
     [menuItems]
@@ -4751,6 +4753,7 @@ body{font-family:"Segoe UI",Helvetica,Arial,sans-serif;color:#0f172a;background:
 
 
   useEffect(() => {
+    if (!MODULOS_LEGADOS_ATIVOS) return undefined;
     let ativo = true;
     const carregarResumoAbsenteismo = async () => {
       try {
@@ -4892,6 +4895,7 @@ body{font-family:"Segoe UI",Helvetica,Arial,sans-serif;color:#0f172a;background:
   }, []);
 
   useEffect(() => {
+    if (!MODULOS_LEGADOS_ATIVOS) return undefined;
     let ativo = true;
     const carregarFaltasPlanilha = async () => {
       try {
@@ -5527,6 +5531,7 @@ body{font-family:"Segoe UI",Helvetica,Arial,sans-serif;color:#0f172a;background:
   }, [registrosPorData, faltasCarregadas]);
 
   useEffect(() => {
+    if (!MODULOS_LEGADOS_ATIVOS) return undefined;
     let ativo = true;
     let carregando = false;
     let lastSignature = null;
