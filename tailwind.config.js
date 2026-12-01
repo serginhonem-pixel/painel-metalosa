@@ -4,6 +4,27 @@ export default {
   theme: {
     extend: {
       colors: {
+        // Visual "Painel do PCP" (mesma linguagem dos painéis do Sankhya): fundo claro,
+        // barra azul-marinho, tabela com cabeçalho escuro.
+        pcp: {
+          navy: '#14306e',
+          'navy-ink': '#0f2d69',
+          'navy-hover': '#1d3d85',
+          bg: '#f1f4f8',
+          panel: '#ffffff',
+          side: '#f7f9fc',
+          line: '#d8dee8',
+          'line-soft': '#e8ecf2',
+          head: '#1f2a3c',
+          ink: '#1b2433',
+          muted: '#5b6576',
+          faint: '#8a93a3',
+          accent: '#f5b800',
+          late: '#b42318',
+          ok: '#1f7a45',
+          warn: '#fdf6e3',
+          'warn-line': '#f0c75e',
+        },
         console: {
           bg: '#0b0f14',
           panel: '#12171d',

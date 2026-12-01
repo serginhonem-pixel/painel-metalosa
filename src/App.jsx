@@ -15,6 +15,9 @@ import DashboardGlobalTV from './components/DashboardGlobalTV';
 import PainelOperacaoDiaria from './components/PainelOperacaoDiaria';
 import MrpAco from './components/MrpAco';
 import Rastreabilidade from './components/Rastreabilidade';
+import OpsImpressao from './components/OpsImpressao';
+import ReceberOps from './components/ReceberOps';
+import { pedidoDeRecebimento, PARAM_RECEBER_OPS } from './ops/recebimento';
 import { computeCostBreakdown } from './services/costing';
 import * as XLSX from 'xlsx';
 import pptxgen from 'pptxgenjs';
@@ -105,14 +108,15 @@ const normalizarCategoriaOs = (categoria) => {
 const MODULOS_LEGADOS_ATIVOS = false;
 
 const ITENS_MENU_TODOS = [
+  { id: 'ops', label: 'OPs para impressão', labelCurto: 'OPs', icon: Printer },
   { id: 'dashboard-tv', label: 'Dashboard TV', icon: LayoutDashboard, legado: true },
   { id: 'executivo', label: 'Painel Executivo', icon: LayoutDashboard, legado: true },
   { id: 'faturamento', label: 'Faturamento', icon: DollarSign, legado: true },
   { id: 'custos', label: 'Custos', icon: Layers, legado: true },
-  { id: 'manutencao', label: 'Manutencao', icon: Wrench },
+  { id: 'manutencao', label: 'Manutenção', icon: Wrench },
   { id: 'mrp-aco', label: 'Planejamento Aço', icon: ShoppingCart, legado: true },
   { id: 'rastreabilidade', label: 'Escada', icon: ScanLine, legado: true },
-  { id: 'configuracao', label: 'Configuração Global', icon: Settings },
+  { id: 'configuracao', label: 'Configuração', labelCurto: 'Config.', icon: Settings },
 ];
 const ITENS_MENU = ITENS_MENU_TODOS.filter((item) => MODULOS_LEGADOS_ATIVOS || !item.legado);
 
@@ -955,6 +959,8 @@ export default function App() {
   const [loginPassword, setLoginPassword] = useState('');
   const [loginError, setLoginError] = useState('');
   const [abaAtiva, setAbaAtiva] = useState(MODULOS_LEGADOS_ATIVOS ? 'executivo' : 'manutencao');
+  const [receberOps, setReceberOps] = useState(() => pedidoDeRecebimento());
+  const [menuUsuarioAberto, setMenuUsuarioAberto] = useState(false);
   const [subAbaGestao, setSubAbaGestao] = useState('lista');
   const [subAbaConfig, setSubAbaConfig] = useState('processos');
   const [subAbaFaturamento, setSubAbaFaturamento] = useState('atual');
@@ -1572,6 +1578,20 @@ export default function App() {
 
   const isAllowedDomain =
     authUser?.email?.toLowerCase()?.endsWith('@metalosa.com.br');
+  // Aba "OPs para impressão": só supervisores, encarregado, indústria e PCP.
+  // Publicar/excluir etiquetas: só o PCP.
+  const OPS_PUBLICADORES = ['pcp@metalosa.com.br', 'sergio@metalosa.com.br'];
+  const OPS_LEITORES = [
+    ...OPS_PUBLICADORES,
+    'superprod01@metalosa.com.br',
+    'superprod02@metalosa.com.br',
+    'superprod03@metalosa.com.br',
+    'encarregado@metalosa.com.br',
+    'industria@metalosa.com.br',
+  ];
+  const emailLogado = authUser?.email?.toLowerCase() || '';
+  const podeVerOps = OPS_LEITORES.includes(emailLogado);
+  const podePublicarOps = OPS_PUBLICADORES.includes(emailLogado);
   const manutencaoRestritaEmails = [
     'manutencao@metalosa.com.br',
     'engsegtrab@metalosa.com.br',
@@ -1713,11 +1733,16 @@ export default function App() {
   };
 
   const menuItems = useMemo(() => {
+    // Manutenção primeiro para todo mundo; a aba de OPs só para quem pode ver.
+    const itens = [
+      ...ITENS_MENU.filter((item) => item.id === 'manutencao'),
+      ...ITENS_MENU.filter((item) => item.id !== 'manutencao'),
+    ].filter((item) => item.id !== 'ops' || podeVerOps);
     if (isManutencaoOnly) {
-      return ITENS_MENU.filter((item) => item.id === 'manutencao');
+      return itens.filter((item) => item.id === 'manutencao' || item.id === 'ops');
     }
-    return ITENS_MENU;
-  }, [isManutencaoOnly]);
+    return itens;
+  }, [isManutencaoOnly, podeVerOps]);
 
   const MENU_MOBILE_PRINCIPAL_IDS = ['dashboard-tv', 'executivo', 'faturamento', 'manutencao', 'configuracao'];
   const menuItemsPrincipais = useMemo(
@@ -1948,16 +1973,16 @@ export default function App() {
 
   const getLogAcaoTone = (acao) => {
     const tones = {
-      os_aberta: 'border-blue-400/20 bg-blue-500/10 text-blue-200',
-      os_editada: 'border-cyan-400/20 bg-cyan-500/10 text-cyan-200',
-      os_visualizada: 'border-slate-500/20 bg-slate-500/10 text-slate-200',
-      status_alterado: 'border-amber-400/20 bg-amber-500/10 text-amber-200',
-      os_assumida: 'border-emerald-400/20 bg-emerald-500/10 text-emerald-200',
-      os_reaberta: 'border-rose-400/20 bg-rose-500/10 text-rose-200',
-      os_excluida: 'border-rose-500/25 bg-rose-600/15 text-rose-100',
-      perfil_nome_atualizado: 'border-purple-400/20 bg-purple-500/10 text-purple-200',
+      os_aberta: 'border-blue-400/20 bg-blue-500/10 text-blue-700',
+      os_editada: 'border-cyan-400/20 bg-cyan-500/10 text-cyan-700',
+      os_visualizada: 'border-slate-400/20 bg-slate-500/10 text-slate-800',
+      status_alterado: 'border-amber-400/20 bg-amber-500/10 text-amber-700',
+      os_assumida: 'border-emerald-400/20 bg-emerald-500/10 text-emerald-700',
+      os_reaberta: 'border-rose-400/20 bg-rose-500/10 text-rose-700',
+      os_excluida: 'border-rose-500/25 bg-rose-600/15 text-rose-700',
+      perfil_nome_atualizado: 'border-purple-400/20 bg-purple-500/10 text-purple-700',
     };
-    return tones[acao] || 'border-slate-700/30 bg-slate-800/40 text-slate-200';
+    return tones[acao] || 'border-slate-300 bg-slate-100 text-slate-800';
   };
 
   const manutencaoKpis = useMemo(() => {
@@ -1981,12 +2006,12 @@ export default function App() {
       tempoMedioStr = mediaH < 24 ? `${mediaH}h` : `${Math.round(mediaH / 24)}d`;
     }
     return [
-      { id: 'abertas', label: 'OS Abertas', value: abertas, tone: 'text-amber-300' },
-      { id: 'andamento', label: 'Em andamento', value: emAndamento, tone: 'text-blue-300' },
-      { id: 'finalizadas', label: 'Finalizadas', value: finalizadas, tone: 'text-emerald-300' },
-      { id: 'criticas', label: 'Críticas pendentes', value: criticas, tone: 'text-rose-300' },
-      { id: 'pct', label: '% Resolvidas', value: `${pctResolvidas}%`, tone: 'text-cyan-300' },
-      { id: 'tmedio', label: 'Tempo médio', value: tempoMedioStr, tone: 'text-purple-300' },
+      { id: 'abertas', label: 'OS Abertas', value: abertas, tone: 'text-pcp-ink' },
+      { id: 'andamento', label: 'Em andamento', value: emAndamento, tone: 'text-pcp-ink' },
+      { id: 'finalizadas', label: 'Finalizadas', value: finalizadas, tone: 'text-pcp-ink' },
+      { id: 'criticas', label: 'Críticas pendentes', value: criticas, tone: criticas ? 'text-pcp-late' : 'text-pcp-ink' },
+      { id: 'pct', label: '% Resolvidas', value: `${pctResolvidas}%`, tone: 'text-pcp-ink' },
+      { id: 'tmedio', label: 'Tempo médio', value: tempoMedioStr, tone: 'text-pcp-ink' },
     ];
   }, [manutencaoOrdens]);
 
@@ -4064,10 +4089,13 @@ body{font-family:"Segoe UI",Helvetica,Arial,sans-serif;color:#0f172a;background:
   };
 
   useEffect(() => {
-    if (isManutencaoOnly && abaAtiva !== 'manutencao') {
+    if (isManutencaoOnly && abaAtiva !== 'manutencao' && abaAtiva !== 'ops') {
       setAbaAtiva('manutencao');
     }
-  }, [isManutencaoOnly, abaAtiva]);
+    if (abaAtiva === 'ops' && authUser && !podeVerOps) {
+      setAbaAtiva('manutencao');
+    }
+  }, [isManutencaoOnly, abaAtiva, authUser, podeVerOps]);
 
   useEffect(() => {
     if (isManutencaoOnly && dashboardView !== 'manutencao') {
@@ -10304,44 +10332,47 @@ const custoDetalheTitulo = custoDetalheItem
 
   if (authLoading) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center">
-        <div className="text-sm font-bold tracking-widest text-slate-400">Carregando...</div>
+      <div className="min-h-screen bg-pcp-bg text-pcp-ink flex items-center justify-center">
+        <div className="text-sm font-bold tracking-widest text-slate-500">Carregando...</div>
       </div>
     );
   }
 
   if (!authUser) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center px-4">
-        <form onSubmit={handleLoginSubmit} className="w-full max-w-sm rounded-2xl border border-slate-800 bg-slate-900/80 p-6 shadow-2xl space-y-4">
-          <div>
-            <h1 className="text-xl font-black text-white">Login</h1>
-            <p className="text-xs text-slate-400">Use seu acesso do Firebase Auth</p>
+      <div className="min-h-screen bg-pcp-bg text-pcp-ink flex items-center justify-center px-4">
+        <form onSubmit={handleLoginSubmit} className="w-full max-w-sm border border-pcp-line border-t-[3px] border-t-pcp-navy bg-white p-6 shadow-[0_8px_24px_rgba(16,24,40,0.10)] space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h1 className="text-[20px] font-bold text-pcp-ink">Painel Industrial</h1>
+              <p className="text-[13px] text-pcp-muted">Entre com seu e-mail da Metalosa</p>
+            </div>
+            <img src={logoMetalosa} alt="Metalosa" className="h-8 w-auto object-contain" />
           </div>
           <div>
-            <label className="text-xs font-bold text-slate-400">Email</label>
+            <label className="text-xs font-bold text-slate-500">Email</label>
             <input
               type="email"
               value={loginEmail}
               onChange={(e) => setLoginEmail(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
+              className="mt-1 w-full rounded-lg border border-pcp-line bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none"
               placeholder="usuario@metalosa.com.br"
               required
             />
           </div>
           <div>
-            <label className="text-xs font-bold text-slate-400">Senha</label>
+            <label className="text-xs font-bold text-slate-500">Senha</label>
             <input
               type="password"
               value={loginPassword}
               onChange={(e) => setLoginPassword(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
+              className="mt-1 w-full rounded-lg border border-pcp-line bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none"
               placeholder="********"
               required
             />
           </div>
-          {loginError && <div className="text-xs text-rose-400">{loginError}</div>}
-          <button type="submit" className="w-full rounded-lg bg-blue-600 text-white text-xs font-bold py-2 hover:bg-blue-500">Entrar</button>
+          {loginError && <div className="text-xs text-rose-600">{loginError}</div>}
+          <button type="submit" className="w-full h-10 rounded-[3px] bg-pcp-navy text-white text-[13px] font-bold hover:bg-pcp-navy-hover">Entrar</button>
         </form>
       </div>
     );
@@ -10349,18 +10380,18 @@ const custoDetalheTitulo = custoDetalheItem
 
   if (!isAllowedDomain) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center px-4">
-        <div className="w-full max-w-sm rounded-2xl border border-slate-800 bg-slate-900/80 p-6 shadow-2xl space-y-4">
+      <div className="min-h-screen bg-pcp-bg text-pcp-ink flex items-center justify-center px-4">
+        <div className="w-full max-w-sm rounded-2xl border border-pcp-line bg-white p-6 shadow-2xl space-y-4">
           <div>
-            <h1 className="text-xl font-black text-white">Sem permissao</h1>
-            <p className="text-xs text-slate-400">
+            <h1 className="text-xl font-black text-slate-900">Sem permissao</h1>
+            <p className="text-xs text-slate-500">
               Use um email @metalosa.com.br para acessar o painel.
             </p>
           </div>
           <button
             type="button"
             onClick={handleLogout}
-            className="w-full rounded-lg border border-slate-700 px-3 py-2 text-xs font-bold text-slate-200 hover:border-slate-500 hover:text-white"
+            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-800 hover:border-slate-400 hover:text-slate-900"
           >
             Sair
           </button>
@@ -10374,7 +10405,7 @@ const custoDetalheTitulo = custoDetalheItem
       <div className="min-h-screen bg-slate-50 flex items-center justify-center">
         <div className="text-center">
           <Factory size={48} className="mx-auto text-blue-600 animate-bounce mb-4" />
-          <p className="font-bold text-slate-600 tracking-wider">CARREGANDO DADOS ERP...</p>
+          <p className="font-bold text-slate-500 tracking-wider">CARREGANDO DADOS ERP...</p>
         </div>
       </div>
     );
@@ -10393,30 +10424,30 @@ const custoDetalheTitulo = custoDetalheItem
           'Finalize apenas quando o equipamento estiver liberado.',
         ];
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center px-4">
-        <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900/80 p-6 shadow-2xl space-y-5">
+      <div className="min-h-screen bg-pcp-bg text-pcp-ink flex items-center justify-center px-4">
+        <div className="w-full max-w-md rounded-2xl border border-pcp-line bg-white p-6 shadow-2xl space-y-5">
           <div className="flex items-center gap-3">
             <img
               src={logoMetalosa}
               alt="Metalosa"
-              className="h-16 w-16 object-contain brightness-0 invert"
+              className="h-16 w-16 object-contain"
             />
             <div>
-              <p className="text-[10px] uppercase tracking-[0.3em] text-slate-400">Manutencao</p>
-              <h1 className="text-lg font-black text-white">Bem-vindo, {nomeBoasVindas}</h1>
+              <p className="text-[10px] uppercase tracking-[0.3em] text-slate-500">Manutencao</p>
+              <h1 className="text-lg font-black text-slate-900">Bem-vindo, {nomeBoasVindas}</h1>
             </div>
           </div>
-          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
-            <p className="text-sm text-slate-300">
+          <div className="rounded-xl border border-pcp-line bg-slate-50 p-4">
+            <p className="text-sm text-slate-700">
               {isManutencaoOnly
                 ? 'Seu perfil e o ponto de partida do processo. Aqui vai um guia rapido para abrir as OS corretamente.'
                 : 'Vamos fazer um check-in rapido para garantir registros claros e evitar retrabalho.'}
             </p>
           </div>
-          <div className="space-y-3 text-sm text-slate-300">
+          <div className="space-y-3 text-sm text-slate-700">
             {introLinhas.map((texto, index) => (
               <div key={texto} className="flex gap-3">
-                <span className="text-blue-300 font-bold">{index + 1}.</span>
+                <span className="text-blue-700 font-bold">{index + 1}.</span>
                 <span>{texto}</span>
               </div>
             ))}
@@ -10424,7 +10455,7 @@ const custoDetalheTitulo = custoDetalheItem
           <button
             type="button"
             onClick={handleMobileIntroContinue}
-            className="w-full rounded-lg bg-blue-600 text-white text-xs font-bold py-2 hover:bg-blue-500"
+            className="w-full h-10 rounded-[3px] bg-pcp-navy text-white text-[13px] font-bold hover:bg-pcp-navy-hover"
           >
             Entrar no app
           </button>
@@ -10434,7 +10465,7 @@ const custoDetalheTitulo = custoDetalheItem
   }
 
   return (
-    <div className="app-dark flex min-h-screen bg-slate-950 text-slate-100 font-sans">
+    <div className="tema-claro flex min-h-screen flex-col bg-pcp-bg text-pcp-ink font-sans">
       {mapModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4">
           <div className="w-full max-w-6xl rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -11137,157 +11168,142 @@ const custoDetalheTitulo = custoDetalheItem
         </div>
       )}
       
-      {/* Sidebar Clássica */}
-      <aside
-        className={`hidden md:flex bg-slate-900 text-white flex-col sticky top-0 h-screen z-20 shadow-2xl transition-[width] duration-300 overflow-hidden shrink-0 ${
-          sidebarOpen ? 'w-64' : 'w-0'
-        } relative`}
-      >
-        <div className="p-6">
-          <button
-            type="button"
-            onClick={() => setSidebarOpen((prev) => !prev)}
-            aria-label={sidebarOpen ? 'Ocultar menu lateral' : 'Mostrar menu lateral'}
-            className="absolute -right-3 top-28 h-8 w-8 rounded-full border border-slate-800 bg-slate-900 text-slate-200 shadow-lg hover:text-white hover:border-slate-600 flex items-center justify-center"
-          >
-            {sidebarOpen ? <ChevronLeft size={16} /> : <ChevronRight size={16} />}
-          </button>
-          <div className="flex flex-col items-center justify-center mb-10">
-            <div className="bg-slate-900 p-4 rounded-3xl shadow-lg transform scale-[1.8] origin-center">
-              <img src={logoMetalosa} alt="Metalosa" className="h-16 w-16 object-contain brightness-0 invert" />
-            </div>
-          </div>
-
-          <nav className="space-y-1">
-            {menuItems.map((item) => (
-              (() => {
-                const isDisabled = item.id === 'portfolio' && isPortfolioDisabled;
-                return (
-                  <button
-                    key={item.id}
-                    onClick={() => !isDisabled && setAbaAtiva(item.id)}
-                    disabled={isDisabled}
-                    className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all ${
-                      abaAtiva === item.id
-                        ? 'bg-blue-600 text-white shadow-lg'
-                        : 'text-slate-400 hover:bg-slate-800 hover:text-white'
-                    } ${isDisabled ? 'cursor-not-allowed opacity-50 hover:bg-transparent hover:text-slate-400' : ''}`}
-                    title={isDisabled ? 'Em ajuste' : undefined}
-                  >
-                    <item.icon size={18} />
-                    {item.label}
-                  </button>
-                );
-              })()
-            ))}
-          </nav>
-        </div>
-        
-        <div className="mt-auto p-6 border-t border-slate-800">
-          {authUser && (
-            <div className="space-y-3">
-              <div className="flex items-center gap-3">
-                <div className="h-9 w-9 rounded-full bg-slate-800 text-slate-200 flex items-center justify-center text-xs font-black uppercase">
-                  {(currentUserLabel || authUser.email || '?')
-                    .trim()
-                    .split(/\s+/)
-                    .map((part) => part[0])
-                    .slice(0, 2)
-                    .join('')}
-                </div>
-                <div className="min-w-0">
-                  <div className="text-xs font-bold text-slate-200 truncate">
-                    {currentUserLabel || (authUser.email ? authUser.email.split('@')[0] : 'Usuario')}
-                  </div>
-                  <div className="text-[10px] text-slate-500 truncate">{authUser.email}</div>
-                </div>
-              </div>
-              {isAllowedDomain && (
-                <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
-                  <p className="text-[10px] uppercase tracking-[0.3em] text-slate-500 font-bold mb-2">
-                    Notificacoes
-                  </p>
-                  {!notifSupported && (
-                    <p className="text-[10px] text-slate-400">
-                      Navegador nao suporta notificacoes.
-                    </p>
-                  )}
-                  {notifSupported && notifPermission === 'denied' && (
-                    <p className="text-[10px] text-rose-300">
-                      Permissao bloqueada no navegador.
-                    </p>
-                  )}
-                  {notifSupported && notifPermission !== 'denied' && (
-                    <div className="space-y-2">
-                      {notifToken ? (
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[10px] font-bold text-emerald-300">Ativas</span>
-                          <button
-                            type="button"
-                            onClick={handleDisableNotifications}
-                            disabled={notifLoading}
-                            className="rounded-full border border-slate-700 px-2 py-1 text-[10px] font-bold text-slate-200 hover:border-slate-500 disabled:opacity-60"
-                          >
-                            Desativar
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={handleEnableNotifications}
-                          disabled={notifLoading}
-                          className="w-full rounded-full border border-amber-400/50 bg-amber-400/10 px-3 py-1 text-[10px] font-bold text-amber-200 hover:bg-amber-400/20 disabled:opacity-60"
-                        >
-                          Ativar notificacoes
-                        </button>
-                      )}
-                      {notifError && (
-                        <div className="text-[10px] text-rose-300">{notifError}</div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
-              <button
-                onClick={handleLogout}
-                className="w-full rounded-lg border border-slate-700 px-3 py-2 text-[10px] font-bold uppercase tracking-widest text-slate-300 hover:text-white hover:border-slate-500"
-              >
-                Sair
-              </button>
-            </div>
-          )}
-        </div>
-      </aside>
-
-      {!sidebarOpen && (
-        <button
-          type="button"
-          onClick={() => setSidebarOpen(true)}
-          aria-label="Mostrar menu lateral"
-          className="hidden md:flex fixed left-2 top-28 z-30 h-9 w-9 items-center justify-center rounded-full border border-slate-800 bg-slate-900 text-slate-200 shadow-lg hover:text-white hover:border-slate-600"
-        >
-          <ChevronRight size={16} />
-        </button>
+      {receberOps && (
+        <ReceberOps
+          autor={currentUserLabel || authUser?.email || ''}
+          permitido={podePublicarOps}
+          onConcluir={() => {
+            setReceberOps(false);
+            setAbaAtiva('ops');
+            try {
+              const u = new URL(window.location.href);
+              u.searchParams.delete(PARAM_RECEBER_OPS);
+              window.history.replaceState(null, '', u.toString());
+            } catch {
+              /* endereço sem suporte a URL: ignora */
+            }
+          }}
+        />
       )}
 
-      {/* Conteúdo Principal */}
-      <main className={`flex-1 min-w-0 px-4 md:px-6 ${abaAtiva === 'dashboard-tv' ? 'pb-4' : 'pb-24 md:pb-8'}`}>
-        {abaAtiva !== 'faturamento' && abaAtiva !== 'executivo' && abaAtiva !== 'dashboard-tv' && (
-          <header className="w-full mb-8 flex justify-between items-end">
-          <div>
-            {abaAtiva !== 'custos' && (
-              <h1 className="text-3xl font-bold text-slate-900 tracking-tight">
-                {ITENS_MENU.find(i => i.id === abaAtiva)?.label}
-              </h1>
-            )}
-            {abaAtiva !== 'custos' && (
-              <p className="text-slate-500 mt-1">Status da operação em {new Date().toLocaleDateString('pt-BR')}</p>
+      {/* Barra superior (visual Painel do PCP) */}
+      <header className="sticky top-0 z-40 bg-pcp-navy text-white shadow-[0_1px_0_rgba(0,0,0,0.25)] print:hidden">
+        <div className="flex h-[52px] items-stretch">
+          <div className="flex items-center gap-2.5 pl-3 pr-2 sm:pl-4 sm:pr-5 border-r border-white/10 shrink-0">
+            <span className="h-5 w-[5px] rounded-[1px] bg-pcp-accent" aria-hidden="true" />
+            <span className="hidden sm:inline text-[15px] font-bold tracking-tight whitespace-nowrap">Painel Industrial</span>
+          </div>
+          <nav className="flex min-w-0 flex-1 items-stretch overflow-x-auto scrollbar-thin-nav" aria-label="Módulos">
+            {menuItems.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setAbaAtiva(item.id)}
+                aria-current={abaAtiva === item.id ? 'page' : undefined}
+                className={`relative flex items-center gap-2 px-3 sm:px-4 text-[13px] font-bold whitespace-nowrap transition-colors ${
+                  abaAtiva === item.id
+                    ? 'bg-pcp-navy-hover text-white after:absolute after:inset-x-0 after:bottom-0 after:h-[3px] after:bg-pcp-accent'
+                    : 'text-white/75 hover:bg-white/5 hover:text-white'
+                }`}
+              >
+                <item.icon size={15} className="hidden sm:block" />
+                <span className="sm:hidden">{item.labelCurto || item.label}</span>
+                <span className="hidden sm:inline">{item.label}</span>
+              </button>
+            ))}
+          </nav>
+          <div className="relative flex items-center gap-3 pl-3 pr-3 md:pr-4 border-l border-white/10 shrink-0">
+            <button
+              type="button"
+              onClick={() => setMenuUsuarioAberto((v) => !v)}
+              aria-expanded={menuUsuarioAberto}
+              className="flex items-center gap-2 rounded-[3px] px-1.5 py-1 hover:bg-white/10"
+            >
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white/15 text-[11px] font-bold uppercase">
+                {(currentUserLabel || authUser?.email || '?')
+                  .trim()
+                  .split(/\s+/)
+                  .map((part) => part[0])
+                  .slice(0, 2)
+                  .join('')}
+              </span>
+              <span className="hidden lg:block max-w-[160px] truncate text-[13px] font-bold">
+                {currentUserLabel || (authUser?.email ? authUser.email.split('@')[0] : 'Usuário')}
+              </span>
+            </button>
+            <img src={logoMetalosa} alt="Metalosa" className="hidden md:block h-7 w-auto object-contain brightness-0 invert" />
+            {menuUsuarioAberto && (
+              <>
+                <div className="fixed inset-0 z-40" onClick={() => setMenuUsuarioAberto(false)} />
+                <div className="absolute right-2 top-[calc(100%+6px)] z-50 w-72 border border-pcp-line bg-white text-pcp-ink shadow-xl">
+                  <div className="px-4 py-3 border-b border-pcp-line-soft">
+                    <div className="text-[13px] font-bold truncate">
+                      {currentUserLabel || (authUser?.email ? authUser.email.split('@')[0] : 'Usuário')}
+                    </div>
+                    <div className="text-[12px] text-pcp-muted truncate">{authUser?.email}</div>
+                  </div>
+                  {isAllowedDomain && (
+                    <div className="px-4 py-3 border-b border-pcp-line-soft">
+                      <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-pcp-muted mb-2">Notificações</div>
+                      {!notifSupported && <p className="text-[12px] text-pcp-muted">Este navegador não suporta notificações.</p>}
+                      {notifSupported && notifPermission === 'denied' && (
+                        <p className="text-[12px] text-pcp-late">Permissão bloqueada no navegador.</p>
+                      )}
+                      {notifSupported && notifPermission !== 'denied' && (
+                        notifToken ? (
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[12px] font-bold text-pcp-ok">Ativas</span>
+                            <button
+                              type="button"
+                              onClick={handleDisableNotifications}
+                              disabled={notifLoading}
+                              className="h-8 rounded-[3px] border border-[#c5cdd9] px-3 text-[12px] font-bold hover:bg-pcp-side disabled:opacity-50"
+                            >
+                              Desativar
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={handleEnableNotifications}
+                            disabled={notifLoading}
+                            className="h-8 w-full rounded-[3px] border border-[#c5cdd9] text-[12px] font-bold hover:bg-pcp-side disabled:opacity-50"
+                          >
+                            Ativar notificações
+                          </button>
+                        )
+                      )}
+                      {notifError && <div className="mt-1 text-[12px] text-pcp-late">{notifError}</div>}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="w-full px-4 py-2.5 text-left text-[13px] font-bold text-pcp-late hover:bg-[#fdf1f0]"
+                  >
+                    Sair
+                  </button>
+                </div>
+              </>
             )}
           </div>
-          <div className="flex gap-4" />
+        </div>
+      </header>
+
+      {/* Conteúdo Principal */}
+      <main className={`flex-1 min-w-0 ${abaAtiva === 'ops' ? '' : `px-4 md:px-6 py-5 ${abaAtiva === 'dashboard-tv' ? 'pb-4' : 'pb-8'}`}`}>
+        {abaAtiva === 'ops' && podeVerOps && (
+            <OpsImpressao
+              usuario={currentUserLabel || authUser?.email || ''}
+              podeGerenciar={podePublicarOps}
+            />
+        )}
+        {abaAtiva === 'configuracao' && (
+          <header className="w-full mb-5">
+            <h1 className="text-[22px] font-bold text-pcp-ink leading-tight">Configuração</h1>
+            <p className="mt-0.5 text-[13px] text-pcp-muted">Setores, ativos e equipe usados pela Manutenção</p>
           </header>
         )}
-
         <div className="w-full">
           
           {/* ABA EXECUTIVA */}
@@ -15123,22 +15139,22 @@ const custoDetalheTitulo = custoDetalheItem
                 <div className="relative">
                   
                   {/* ── HEADER PRINCIPAL ── */}
-                  <div className="border-b border-slate-800/40 px-2 py-5">
+                  <div className="border-b border-pcp-line px-2 py-5">
                     {/* Linha 1: título + ações */}
                     <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                       <div className="flex items-center gap-3">
-                        <div className="h-10 w-10 rounded-full border-2 border-[#2f5aa8]/40 ring-2 ring-[#2f5aa8]/15 ring-offset-2 ring-offset-slate-950 bg-[#2f5aa8]/15 flex items-center justify-center shrink-0">
-                          <Wrench size={18} className="text-[#8fb2e8]" />
+                        <div className="h-10 w-10 rounded-full border-2 border-[#14306e]/40 ring-2 ring-[#14306e]/15 ring-offset-2 ring-offset-white bg-[#14306e]/15 flex items-center justify-center shrink-0">
+                          <Wrench size={18} className="text-[#1f3f7a]" />
                         </div>
                         <div>
                           <div className="flex items-center gap-2">
-                            <h2 className="text-xl font-black text-white tracking-tight">Manutenção Industrial</h2>
-                            <span className="flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-bold text-emerald-300">
+                            <h2 className="text-xl font-black text-slate-900 tracking-tight">Manutenção Industrial</h2>
+                            <span className="flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700">
                               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
                               Online
                             </span>
                             {isManutencaoOnly && (
-                              <span className="rounded-full border border-[#2f5aa8]/25 bg-[#2f5aa8]/[0.10] px-2.5 py-0.5 text-[10px] font-bold text-[#c3d6f5]/85">
+                              <span className="rounded-full border border-[#14306e]/25 bg-[#14306e]/[0.10] px-2.5 py-0.5 text-[10px] font-bold text-[#1f3f7a]/85">
                                 Perfil operador
                               </span>
                             )}
@@ -15149,7 +15165,7 @@ const custoDetalheTitulo = custoDetalheItem
                       <button
                         onClick={abrirNovaOs}
                         data-tour="nova-os"
-                        className="w-full sm:w-auto shrink-0 rounded-xl bg-[#2f5aa8] text-white text-xs font-black px-5 py-2.5 shadow-lg shadow-[#1f3f7a]/25 hover:bg-[#25488c] transition-all duration-200 flex items-center justify-center gap-2"
+                        className="w-full sm:w-auto shrink-0 rounded-xl bg-[#14306e] text-white text-xs font-black px-5 py-2.5 shadow-lg shadow-[#1f3f7a]/25 hover:bg-[#1d3d85] transition-all duration-200 flex items-center justify-center gap-2"
                       >
                         <Plus size={14} />
                         Nova OS
@@ -15157,7 +15173,7 @@ const custoDetalheTitulo = custoDetalheItem
                     </div>
 
                     {/* Linha 2: KPI strip */}
-                    <div className="mt-5 grid grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3">
+                    <div className="mt-5 grid grid-cols-3 lg:grid-cols-6 border border-pcp-line bg-white divide-x divide-pcp-line max-lg:[&>*:nth-child(n+4)]:border-t max-lg:[&>*:nth-child(4)]:border-l-0">
                       {[
                         { ...manutencaoKpis[0], dot: 'bg-amber-400', bg: 'bg-amber-400/5' },
                         { ...manutencaoKpis[1], dot: 'bg-blue-400', bg: 'bg-blue-400/5' },
@@ -15166,19 +15182,19 @@ const custoDetalheTitulo = custoDetalheItem
                         { ...manutencaoKpis[4], dot: 'bg-cyan-400', bg: 'bg-cyan-400/5' },
                         { ...manutencaoKpis[5], dot: 'bg-purple-400', bg: 'bg-purple-400/5' },
                       ].map((kpi) => (
-                        <div key={kpi.id} className={`rounded-xl border border-slate-800/60 ${kpi.bg} px-2.5 sm:px-4 py-2.5 sm:py-3 min-w-0`}>
+                        <div key={kpi.id} className="border-pcp-line px-2.5 sm:px-4 py-2.5 sm:py-3 min-w-0 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-1">
                           <div className="flex items-center gap-1.5 min-w-0">
-                            <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${kpi.dot}`} />
-                            <p className="text-[9px] sm:text-[10px] font-semibold uppercase tracking-wider text-slate-500 truncate">{kpi.label}</p>
+                            <span className={`h-2 w-2 rounded-full shrink-0 ${kpi.dot}`} />
+                            <p className="text-[12px] sm:text-[13px] text-pcp-ink truncate">{kpi.label}</p>
                           </div>
-                          <p className={`mt-1 sm:mt-1.5 text-lg sm:text-2xl font-black ${kpi.tone} truncate`}>{kpi.value}</p>
+                          <p className={`text-lg sm:text-[22px] leading-none font-bold tabular-nums ${kpi.tone} truncate`}>{kpi.value}</p>
                         </div>
                       ))}
                     </div>
                   </div>
 
                   {/* ── BARRA DE NAVEGAÇÃO ── */}
-                  <div className="flex items-center gap-2 px-2 py-3 border-b border-slate-800/40">
+                  <div className="flex items-center gap-2 px-2 py-3 border-b border-pcp-line">
                     <div className="flex min-w-0 flex-1 gap-0.5 overflow-x-auto">
                       {[
                         { id: 'resumo', icon: LayoutDashboard, label: 'Resumo', badge: null },
@@ -15197,14 +15213,14 @@ const custoDetalheTitulo = custoDetalheItem
                             onClick={() => setSubAbaManutencao(id)}
                             className={`relative flex shrink-0 items-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-lg text-xs font-semibold transition-all duration-150 ${
                               isActive
-                                ? 'bg-[#2f5aa8] text-white shadow-sm'
-                                : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/60'
+                                ? 'bg-[#14306e] text-white shadow-sm'
+                                : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
                             }`}
                           >
                             <Icon size={12} />
                             {label}
                             {badge > 0 && (
-                              <span className={`ml-0.5 rounded-full px-1.5 py-0.5 text-[9px] font-black leading-none ${isActive ? 'bg-slate-950/20 text-slate-950' : 'bg-slate-700 text-slate-300'}`}>
+                              <span className={`ml-0.5 rounded-full px-1.5 py-0.5 text-[9px] font-black leading-none ${isActive ? 'bg-slate-50 text-slate-950' : 'bg-slate-200 text-slate-600'}`}>
                                 {badge}
                               </span>
                             )}
@@ -15217,20 +15233,20 @@ const custoDetalheTitulo = custoDetalheItem
                         <>
                           <button
                             onClick={handleExportarRelatorioManutencaoPdf}
-                            className="px-3 py-1.5 rounded-lg border border-slate-700/60 bg-slate-900/30 text-xs font-semibold text-slate-300 hover:border-slate-500 hover:text-white transition-all duration-200"
+                            className="px-3 py-1.5 rounded-lg border border-slate-300 bg-slate-50 text-xs font-semibold text-slate-700 hover:border-slate-400 hover:text-slate-900 transition-all duration-200"
                           >
                             PDF
                           </button>
                           <button
                             onClick={handleExportarRelatorioManutencaoPpt}
-                            className="px-3 py-1.5 rounded-lg border border-slate-700/60 bg-slate-900/30 text-xs font-semibold text-slate-300 hover:border-slate-500 hover:text-white transition-all duration-200"
+                            className="px-3 py-1.5 rounded-lg border border-slate-300 bg-slate-50 text-xs font-semibold text-slate-700 hover:border-slate-400 hover:text-slate-900 transition-all duration-200"
                           >
                             PPT
                           </button>
                           <button
                             onClick={handleImprimirOrdensPeriodo}
                             title="Imprime uma folha detalhada para cada OS do periodo selecionado"
-                            className="px-3 py-1.5 rounded-lg border border-slate-700/60 bg-slate-900/30 text-xs font-semibold text-slate-300 hover:border-slate-500 hover:text-white transition-all duration-200"
+                            className="px-3 py-1.5 rounded-lg border border-slate-300 bg-slate-50 text-xs font-semibold text-slate-700 hover:border-slate-400 hover:text-slate-900 transition-all duration-200"
                           >
                             Imprimir OS do período
                           </button>
@@ -15239,7 +15255,7 @@ const custoDetalheTitulo = custoDetalheItem
                       <button
                         type="button"
                         onClick={handleLogout}
-                        className="px-3 py-1.5 rounded-lg border border-slate-700/60 bg-slate-900/30 text-xs font-semibold text-slate-300 hover:border-slate-500 hover:text-white transition-all duration-200 md:hidden"
+                        className="px-3 py-1.5 rounded-lg border border-slate-300 bg-slate-50 text-xs font-semibold text-slate-700 hover:border-slate-400 hover:text-slate-900 transition-all duration-200 md:hidden"
                       >
                         Sair
                       </button>
@@ -15255,31 +15271,31 @@ const custoDetalheTitulo = custoDetalheItem
                     <div className={`flex items-center justify-between gap-4 rounded-xl border px-5 py-4 ${manutencaoParadas.length ? 'border-amber-500/30 bg-amber-500/[0.05]' : 'border-emerald-500/20 bg-emerald-500/[0.04]'}`}>
                       <div className="flex items-center gap-3 min-w-0">
                         <div className={`shrink-0 w-8 h-8 rounded-lg flex items-center justify-center ${manutencaoParadas.length ? 'bg-amber-500/15' : 'bg-emerald-500/12'}`}>
-                          <AlertTriangle size={15} className={manutencaoParadas.length ? 'text-amber-400' : 'text-emerald-400'} />
+                          <AlertTriangle size={15} className={manutencaoParadas.length ? 'text-amber-600' : 'text-emerald-600'} />
                         </div>
                         <div className="min-w-0">
-                          <p className={`text-sm font-bold ${manutencaoParadas.length ? 'text-amber-200' : 'text-emerald-200'}`}>
+                          <p className={`text-sm font-bold ${manutencaoParadas.length ? 'text-amber-700' : 'text-emerald-700'}`}>
                             {manutencaoParadas.length ? `${manutencaoParadas.length} processo(s) parado(s)` : 'Nenhuma parada registrada'}
                           </p>
                           {manutencaoParadas.length > 0 && (
                             <div className="mt-1 flex flex-wrap gap-1.5">
                               {manutencaoParadas.slice(0, 5).map((os) => (
-                                <span key={os.id} className="text-[10px] font-semibold text-amber-100/70 bg-amber-500/10 border border-amber-400/20 rounded px-2 py-0.5">
+                                <span key={os.id} className="text-[10px] font-semibold text-amber-700/70 bg-amber-500/10 border border-amber-400/20 rounded px-2 py-0.5">
                                   {os.ativo || os.setor || os.id}
                                 </span>
                               ))}
                               {manutencaoParadas.length > 5 && (
-                                <span className="text-[10px] font-semibold text-slate-400">+{manutencaoParadas.length - 5}</span>
+                                <span className="text-[10px] font-semibold text-slate-500">+{manutencaoParadas.length - 5}</span>
                               )}
                             </div>
                           )}
                         </div>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
-                        <span className={`text-[10px] font-black px-2.5 py-1 rounded-md border ${manutencaoParadas.length ? 'border-amber-400/30 bg-amber-500/10 text-amber-200' : 'border-emerald-400/25 bg-emerald-500/10 text-emerald-200'}`}>
+                        <span className={`text-[10px] font-black px-2.5 py-1 rounded-md border ${manutencaoParadas.length ? 'border-amber-400/30 bg-amber-500/10 text-amber-700' : 'border-emerald-400/25 bg-emerald-500/10 text-emerald-700'}`}>
                           {manutencaoParadas.length ? 'ATENÇÃO' : 'NORMAL'}
                         </span>
-                        <button type="button" onClick={() => setSubAbaManutencao('ordens')} className="text-xs font-semibold text-slate-400 hover:text-slate-200 transition-colors">
+                        <button type="button" onClick={() => setSubAbaManutencao('ordens')} className="text-xs font-semibold text-slate-500 hover:text-slate-900 transition-colors">
                           Ver OS →
                         </button>
                       </div>
@@ -15289,12 +15305,12 @@ const custoDetalheTitulo = custoDetalheItem
                     <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
 
                       {/* Paradas em andamento */}
-                      <div className="rounded-xl border border-slate-800/50 bg-slate-900/40 overflow-hidden">
-                        <div className="flex items-center gap-2 px-4 py-3 border-b border-slate-800/50">
+                      <div className="rounded-xl border border-pcp-line bg-slate-50 overflow-hidden">
+                        <div className="flex items-center gap-2 px-4 py-3 border-b border-pcp-line">
                           <div className="w-2 h-2 rounded-full bg-rose-400"></div>
-                          <h3 className="text-xs font-bold text-slate-200 uppercase tracking-wider">Paradas</h3>
+                          <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider">Paradas</h3>
                           {manutencaoParadas.length > 0 && (
-                            <span className="ml-auto text-[10px] font-black text-rose-300 bg-rose-500/10 border border-rose-400/20 rounded px-1.5 py-0.5">{manutencaoParadas.length}</span>
+                            <span className="ml-auto text-[10px] font-black text-rose-700 bg-rose-500/10 border border-rose-400/20 rounded px-1.5 py-0.5">{manutencaoParadas.length}</span>
                           )}
                         </div>
                         <div className="p-3 space-y-2">
@@ -15303,20 +15319,20 @@ const custoDetalheTitulo = custoDetalheItem
                               const p = String(item.prioridade || 'media').toLowerCase();
                               const dot = p === 'critica' || p === 'alta' ? 'bg-rose-400' : p === 'media' ? 'bg-amber-400' : 'bg-slate-400';
                               return (
-                                <div key={item.id} className="rounded-lg border border-slate-800/40 bg-slate-950/30 px-3 py-2.5">
+                                <div key={item.id} className="rounded-lg border border-pcp-line bg-slate-50 px-3 py-2.5">
                                   <div className="flex items-start justify-between gap-2">
                                     <div className="min-w-0">
                                       <div className="flex items-center gap-1.5">
                                         <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dot}`}></span>
-                                        <p className="text-xs font-bold text-white truncate">{item.ativo || item.setor || item.id}</p>
+                                        <p className="text-xs font-bold text-slate-900 truncate">{item.ativo || item.setor || item.id}</p>
                                       </div>
                                       {item.responsavel ? (
-                                        <p className="mt-1 text-[10px] text-emerald-400 font-semibold">{item.responsavel}</p>
+                                        <p className="mt-1 text-[10px] text-emerald-600 font-semibold">{item.responsavel}</p>
                                       ) : (
-                                        <p className="mt-1 text-[10px] text-slate-600">Sem responsável</p>
+                                        <p className="mt-1 text-[10px] text-slate-500">Sem responsável</p>
                                       )}
                                     </div>
-                                    <span className="text-[9px] font-bold shrink-0 px-1.5 py-0.5 rounded border border-slate-700/40 bg-slate-800/40 text-slate-400">
+                                    <span className="text-[9px] font-bold shrink-0 px-1.5 py-0.5 rounded border border-slate-300 bg-slate-100 text-slate-500">
                                       {item.prioridade || 'Media'}
                                     </span>
                                   </div>
@@ -15324,64 +15340,64 @@ const custoDetalheTitulo = custoDetalheItem
                               );
                             })
                           ) : (
-                            <div className="py-6 text-center text-xs text-slate-600">Sem paradas</div>
+                            <div className="py-6 text-center text-xs text-slate-500">Sem paradas</div>
                           )}
                         </div>
                         {/* Equipe em atendimento */}
-                        <div className="border-t border-slate-800/40 px-4 py-3">
-                          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-600 mb-2">Equipe</p>
+                        <div className="border-t border-pcp-line px-4 py-3">
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-2">Equipe</p>
                           {manutencaoEquipeEmAndamento.length ? (
                             <div className="space-y-1.5">
                               {manutencaoEquipeEmAndamento.map((item) => (
                                 <div key={item.responsavel} className="flex items-center justify-between gap-2">
                                   <div className="flex items-center gap-1.5 min-w-0">
-                                    <div className="w-5 h-5 rounded bg-slate-700/60 flex items-center justify-center text-[8px] font-black text-slate-300 shrink-0">
+                                    <div className="w-5 h-5 rounded bg-slate-200 flex items-center justify-center text-[8px] font-black text-slate-700 shrink-0">
                                       {item.responsavel.substring(0, 2).toUpperCase()}
                                     </div>
-                                    <span className="text-[11px] font-semibold text-slate-300 truncate">{item.responsavel}</span>
+                                    <span className="text-[11px] font-semibold text-slate-700 truncate">{item.responsavel}</span>
                                   </div>
-                                  <span className="text-[9px] font-bold text-blue-300 shrink-0">{item.total} OS</span>
+                                  <span className="text-[9px] font-bold text-blue-700 shrink-0">{item.total} OS</span>
                                 </div>
                               ))}
                             </div>
                           ) : (
-                            <p className="text-[10px] text-slate-600">Nenhum alocado</p>
+                            <p className="text-[10px] text-slate-500">Nenhum alocado</p>
                           )}
                         </div>
                       </div>
 
                       {/* Ações rápidas */}
-                      <div className="rounded-xl border border-slate-800/50 bg-slate-900/40 overflow-hidden">
-                        <div className="flex items-center gap-2 px-4 py-3 border-b border-slate-800/50">
-                          <div className="w-2 h-2 rounded-full bg-[#2f5aa8]"></div>
-                          <h3 className="text-xs font-bold text-slate-200 uppercase tracking-wider">Ações rápidas</h3>
+                      <div className="rounded-xl border border-pcp-line bg-slate-50 overflow-hidden">
+                        <div className="flex items-center gap-2 px-4 py-3 border-b border-pcp-line">
+                          <div className="w-2 h-2 rounded-full bg-[#14306e]"></div>
+                          <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider">Ações rápidas</h3>
                         </div>
                         <div className="p-3 space-y-2">
-                          <button type="button" onClick={abrirNovaOs} className="w-full flex items-center gap-3 rounded-lg border border-[#2f5aa8]/30 bg-[#2f5aa8]/[0.08] hover:bg-[#2f5aa8]/15 px-3 py-3 text-left transition-colors">
-                            <Plus size={14} className="text-[#8fb2e8] shrink-0" />
+                          <button type="button" onClick={abrirNovaOs} className="w-full flex items-center gap-3 rounded-lg border border-[#14306e]/30 bg-[#14306e]/[0.08] hover:bg-[#14306e]/15 px-3 py-3 text-left transition-colors">
+                            <Plus size={14} className="text-[#1f3f7a] shrink-0" />
                             <div>
-                              <p className="text-xs font-bold text-[#c3d6f5]">Abrir nova OS</p>
+                              <p className="text-xs font-bold text-[#1f3f7a]">Abrir nova OS</p>
                               <p className="text-[10px] text-slate-500">Registrar ocorrência</p>
                             </div>
                           </button>
-                          <button type="button" onClick={() => setSubAbaManutencao('ordens')} className="w-full flex items-center gap-3 rounded-lg border border-slate-700/40 bg-slate-800/20 hover:bg-slate-800/40 px-3 py-3 text-left transition-colors">
-                            <Layers size={14} className="text-slate-400 shrink-0" />
+                          <button type="button" onClick={() => setSubAbaManutencao('ordens')} className="w-full flex items-center gap-3 rounded-lg border border-slate-300 bg-slate-100 hover:bg-slate-100 px-3 py-3 text-left transition-colors">
+                            <Layers size={14} className="text-slate-500 shrink-0" />
                             <div>
-                              <p className="text-xs font-bold text-slate-200">Ver todas as ordens</p>
+                              <p className="text-xs font-bold text-slate-800">Ver todas as ordens</p>
                               <p className="text-[10px] text-slate-500">{manutencaoOrdens.length} registradas</p>
                             </div>
                           </button>
-                          <button type="button" onClick={() => setSubAbaManutencao('minhas')} className="w-full flex items-center gap-3 rounded-lg border border-slate-700/40 bg-slate-800/20 hover:bg-slate-800/40 px-3 py-3 text-left transition-colors">
-                            <Users size={14} className="text-blue-400 shrink-0" />
+                          <button type="button" onClick={() => setSubAbaManutencao('minhas')} className="w-full flex items-center gap-3 rounded-lg border border-slate-300 bg-slate-100 hover:bg-slate-100 px-3 py-3 text-left transition-colors">
+                            <Users size={14} className="text-blue-600 shrink-0" />
                             <div>
-                              <p className="text-xs font-bold text-slate-200">Minhas solicitações</p>
+                              <p className="text-xs font-bold text-slate-800">Minhas solicitações</p>
                               <p className="text-[10px] text-slate-500">{minhasSolicitacoes.length} abertas por você</p>
                             </div>
                           </button>
-                          <button type="button" onClick={() => setSubAbaManutencao('relatorios')} className="w-full flex items-center gap-3 rounded-lg border border-slate-700/40 bg-slate-800/20 hover:bg-slate-800/40 px-3 py-3 text-left transition-colors">
-                            <BarChart3 size={14} className="text-purple-400 shrink-0" />
+                          <button type="button" onClick={() => setSubAbaManutencao('relatorios')} className="w-full flex items-center gap-3 rounded-lg border border-slate-300 bg-slate-100 hover:bg-slate-100 px-3 py-3 text-left transition-colors">
+                            <BarChart3 size={14} className="text-purple-600 shrink-0" />
                             <div>
-                              <p className="text-xs font-bold text-slate-200">Relatórios</p>
+                              <p className="text-xs font-bold text-slate-800">Relatórios</p>
                               <p className="text-[10px] text-slate-500">PDF e PPT</p>
                             </div>
                           </button>
@@ -15389,22 +15405,22 @@ const custoDetalheTitulo = custoDetalheItem
                       </div>
 
                       {/* Minhas solicitações */}
-                      <div className="rounded-xl border border-slate-800/50 bg-slate-900/40 overflow-hidden">
-                        <div className="flex items-center gap-2 px-4 py-3 border-b border-slate-800/50">
+                      <div className="rounded-xl border border-pcp-line bg-slate-50 overflow-hidden">
+                        <div className="flex items-center gap-2 px-4 py-3 border-b border-pcp-line">
                           <div className="w-2 h-2 rounded-full bg-blue-400"></div>
-                          <h3 className="text-xs font-bold text-slate-200 uppercase tracking-wider">Minhas</h3>
-                          <button type="button" onClick={() => setSubAbaManutencao('minhas')} className="ml-auto text-[10px] font-semibold text-blue-400 hover:text-blue-300">Ver todas →</button>
+                          <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider">Minhas</h3>
+                          <button type="button" onClick={() => setSubAbaManutencao('minhas')} className="ml-auto text-[10px] font-semibold text-blue-600 hover:text-blue-700">Ver todas →</button>
                         </div>
                         <div className="p-3 space-y-2">
                           {minhasSolicitacoes.length ? (
                             minhasSolicitacoes.slice(0, 5).map((os) => {
-                              const sMap = { 'aberta': 'text-blue-300', 'em andamento': 'text-amber-300', 'finalizada': 'text-emerald-300', 'aguardando peca': 'text-purple-300', 'contestada': 'text-rose-300' };
-                              const sColor = sMap[(os.status || '').toLowerCase()] || 'text-slate-400';
+                              const sMap = { 'aberta': 'text-blue-700', 'em andamento': 'text-amber-700', 'finalizada': 'text-emerald-700', 'aguardando peca': 'text-purple-700', 'contestada': 'text-rose-700' };
+                              const sColor = sMap[(os.status || '').toLowerCase()] || 'text-slate-500';
                               return (
-                                <div key={os.id} className="rounded-lg border border-slate-800/40 bg-slate-950/30 px-3 py-2.5">
+                                <div key={os.id} className="rounded-lg border border-pcp-line bg-slate-50 px-3 py-2.5">
                                   <div className="flex items-center justify-between gap-2">
                                     <div className="min-w-0">
-                                      <p className="text-xs font-bold text-slate-100 truncate">{os.ativo || os.id}</p>
+                                      <p className="text-xs font-bold text-slate-900 truncate">{os.ativo || os.id}</p>
                                       <p className="text-[10px] text-slate-500">{os.setor || '-'}</p>
                                     </div>
                                     <span className={`text-[10px] font-bold shrink-0 ${sColor}`}>{os.status || 'Aberta'}</span>
@@ -15413,34 +15429,34 @@ const custoDetalheTitulo = custoDetalheItem
                               );
                             })
                           ) : (
-                            <div className="py-6 text-center text-xs text-slate-600">Nenhuma solicitação</div>
+                            <div className="py-6 text-center text-xs text-slate-500">Nenhuma solicitação</div>
                           )}
                         </div>
                       </div>
 
                       {/* Backlog por líder */}
-                      <div className="rounded-xl border border-slate-800/50 bg-slate-900/40 overflow-hidden">
-                        <div className="flex items-center gap-2 px-4 py-3 border-b border-slate-800/50">
+                      <div className="rounded-xl border border-pcp-line bg-slate-50 overflow-hidden">
+                        <div className="flex items-center gap-2 px-4 py-3 border-b border-pcp-line">
                           <div className="w-2 h-2 rounded-full bg-purple-400"></div>
-                          <h3 className="text-xs font-bold text-slate-200 uppercase tracking-wider">Backlog</h3>
+                          <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider">Backlog</h3>
                         </div>
                         <div className="p-3 space-y-2">
                           {backlogPorLider.length ? (
                             backlogPorLider.map((item) => (
-                              <div key={item.lider} className="rounded-lg border border-slate-800/40 bg-slate-950/30 px-3 py-2.5">
+                              <div key={item.lider} className="rounded-lg border border-pcp-line bg-slate-50 px-3 py-2.5">
                                 <div className="flex items-center justify-between gap-2">
                                   <div className="flex items-center gap-2 min-w-0">
-                                    <div className="w-5 h-5 rounded bg-slate-700/60 flex items-center justify-center text-[8px] font-black text-slate-300 shrink-0">
+                                    <div className="w-5 h-5 rounded bg-slate-200 flex items-center justify-center text-[8px] font-black text-slate-700 shrink-0">
                                       {item.lider.substring(0, 2).toUpperCase()}
                                     </div>
-                                    <span className="text-xs font-semibold text-slate-200 truncate">{item.lider}</span>
+                                    <span className="text-xs font-semibold text-slate-800 truncate">{item.lider}</span>
                                   </div>
-                                  <span className="text-[10px] font-black text-slate-300 shrink-0">{item.total} OS</span>
+                                  <span className="text-[10px] font-black text-slate-700 shrink-0">{item.total} OS</span>
                                 </div>
                               </div>
                             ))
                           ) : (
-                            <div className="py-6 text-center text-xs text-slate-600">Sem dados de backlog</div>
+                            <div className="py-6 text-center text-xs text-slate-500">Sem dados de backlog</div>
                           )}
                         </div>
                       </div>
@@ -15449,13 +15465,13 @@ const custoDetalheTitulo = custoDetalheItem
                 )}
 
                 {subAbaManutencao === 'ordens' && (
-                  <div className="rounded-xl border border-slate-800/50 bg-slate-900/40 overflow-hidden">
+                  <div className="rounded-xl border border-pcp-line bg-slate-50 overflow-hidden">
                     {/* Barra de busca + filtros */}
-                    <div className="p-4 border-b border-slate-800/40 space-y-3">
+                    <div className="p-4 border-b border-pcp-line space-y-3">
                       {/* Linha 1: título + busca */}
                       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <div>
-                          <h3 className="text-sm font-bold text-slate-100">Ordens de Serviço</h3>
+                          <h3 className="text-sm font-bold text-slate-900">Ordens de Serviço</h3>
                           <p className="text-[10px] text-slate-500">{manutencaoOrdensFiltradas.length} de {manutencaoOrdens.length} registros</p>
                         </div>
                         <div className="relative">
@@ -15465,7 +15481,7 @@ const custoDetalheTitulo = custoDetalheItem
                             value={manutencaoBusca}
                             onChange={(e) => setManutencaoBusca(e.target.value)}
                             placeholder="Buscar por ativo, setor, responsável..."
-                            className="w-full sm:w-72 rounded-lg border border-slate-700/60 bg-slate-950/50 pl-8 pr-3 py-2 text-xs text-slate-200 placeholder:text-slate-600 outline-none focus:border-amber-400/50 transition-colors"
+                            className="w-full sm:w-72 rounded-lg border border-slate-300 bg-slate-50 pl-8 pr-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 outline-none focus:border-amber-400/50 transition-colors"
                           />
                         </div>
                       </div>
@@ -15482,19 +15498,19 @@ const custoDetalheTitulo = custoDetalheItem
                           const isActive = manutencaoFiltroStatus === s;
                           const count = s === 'Todas' ? manutencaoOrdens.length : manutencaoOrdens.filter(o => o.status === s).length;
                           const activeClass = {
-                            slate: 'bg-slate-700 text-slate-100 border-slate-500',
-                            blue: 'bg-blue-500/20 text-blue-200 border-blue-400/40',
-                            amber: 'bg-amber-500/20 text-amber-200 border-amber-400/40',
-                            purple: 'bg-purple-500/20 text-purple-200 border-purple-400/40',
-                            rose: 'bg-rose-500/20 text-rose-200 border-rose-400/40',
-                            emerald: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40',
+                            slate: 'bg-pcp-navy text-white border-pcp-navy',
+                            blue: 'bg-blue-500/20 text-blue-700 border-blue-400/40',
+                            amber: 'bg-amber-500/20 text-amber-700 border-amber-400/40',
+                            purple: 'bg-purple-500/20 text-purple-700 border-purple-400/40',
+                            rose: 'bg-rose-500/20 text-rose-700 border-rose-400/40',
+                            emerald: 'bg-emerald-500/20 text-emerald-700 border-emerald-400/40',
                           }[color];
                           return (
                             <button
                               key={s}
                               type="button"
                               onClick={() => setManutencaoFiltroStatus(s)}
-                              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-all ${isActive ? activeClass : 'border-slate-700/40 text-slate-500 hover:text-slate-300 hover:border-slate-600'}`}
+                              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-all ${isActive ? activeClass : 'border-slate-300 text-slate-500 hover:text-slate-900 hover:border-slate-300'}`}
                             >
                               {s}
                               <span className={`text-[9px] font-black ${isActive ? 'opacity-70' : 'opacity-50'}`}>{count}</span>
@@ -15505,7 +15521,7 @@ const custoDetalheTitulo = custoDetalheItem
                     </div>
                     <div className="overflow-x-auto">
                       <table className="w-full text-left">
-                        <thead className="bg-slate-950/40 text-slate-500 text-[10px] uppercase tracking-wider border-b border-slate-800/30">
+                        <thead className="bg-slate-50 text-slate-500 text-[10px] uppercase tracking-wider border-b border-pcp-line">
                           <tr>
                             <th className="px-2 sm:px-4 py-3 font-bold">OS / Ativo</th>
                             <th className="px-4 py-3 font-bold hidden sm:table-cell">Setor</th>
@@ -15516,47 +15532,47 @@ const custoDetalheTitulo = custoDetalheItem
                             <th className="px-2 sm:px-4 py-3 font-bold text-right">Ações</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-800/25">
+                        <tbody className="divide-y divide-slate-200">
                           {manutencaoOrdensLoading ? (
                             <tr>
                               <td className="px-4 py-8 text-sm text-slate-500 text-center" colSpan={7}>
                                 <div className="flex items-center justify-center gap-2">
-                                  <div className="w-4 h-4 border-2 border-slate-600 border-t-slate-300 rounded-full animate-spin"></div>
+                                  <div className="w-4 h-4 border-2 border-slate-300 border-t-slate-300 rounded-full animate-spin"></div>
                                   Carregando ordens...
                                 </div>
                               </td>
                             </tr>
                           ) : manutencaoOrdensError ? (
-                            <tr><td className="px-4 py-6 text-sm text-rose-400" colSpan={7}>{manutencaoOrdensError}</td></tr>
+                            <tr><td className="px-4 py-6 text-sm text-rose-600" colSpan={7}>{manutencaoOrdensError}</td></tr>
                           ) : manutencaoOrdensFiltradas.length ? (
                             manutencaoOrdensFiltradas.map((ordem) => {
                               const prioridadeMap = {
-                                'critica': { cls: 'text-rose-300 bg-rose-500/10 border-rose-400/25', dot: 'bg-rose-400' },
-                                'alta': { cls: 'text-amber-300 bg-amber-500/10 border-amber-400/25', dot: 'bg-amber-400' },
-                                'media': { cls: 'text-blue-300 bg-blue-500/10 border-blue-400/20', dot: 'bg-blue-400' },
-                                'baixa': { cls: 'text-slate-400 bg-slate-800/40 border-slate-600/25', dot: 'bg-slate-500' },
+                                'critica': { cls: 'text-rose-700 bg-rose-500/10 border-rose-400/25', dot: 'bg-rose-400' },
+                                'alta': { cls: 'text-amber-700 bg-amber-500/10 border-amber-400/25', dot: 'bg-amber-400' },
+                                'media': { cls: 'text-blue-700 bg-blue-500/10 border-blue-400/20', dot: 'bg-blue-400' },
+                                'baixa': { cls: 'text-slate-500 bg-slate-100 border-slate-300', dot: 'bg-slate-500' },
                               };
                               const pStr = (ordem.prioridade || '-').toLowerCase();
                               const pStyle = prioridadeMap[pStr] || prioridadeMap['baixa'];
                               const statusMap = {
-                                'aberta': 'text-blue-300',
-                                'contestada': 'text-rose-300',
-                                'em andamento': 'text-amber-300',
-                                'finalizada': 'text-emerald-300',
+                                'aberta': 'text-blue-700',
+                                'contestada': 'text-rose-700',
+                                'em andamento': 'text-amber-700',
+                                'finalizada': 'text-emerald-700',
                                 'cancelada': 'text-slate-500',
-                                'aguardando peca': 'text-purple-300',
+                                'aguardando peca': 'text-purple-700',
                               };
                               const sStr = (ordem.status || '-').toLowerCase();
-                              const sColor = statusMap[sStr] || 'text-slate-400';
+                              const sColor = statusMap[sStr] || 'text-slate-500';
                               const abertura = ordem.createdAt || ordem.dataFalha;
                               const aberturaStr = abertura ? new Date(abertura).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : '-';
                               return (
-                                <tr key={ordem.id} className="hover:bg-slate-800/15 transition-colors group">
+                                <tr key={ordem.id} className="hover:bg-slate-100 transition-colors group">
                                   <td className="px-2 sm:px-4 py-3">
-                                    <p className="text-[11px] font-bold text-slate-400">{ordem.id}</p>
-                                    <p className="text-sm font-semibold text-slate-100">{ordem.ativo || '-'}</p>
+                                    <p className="text-[11px] font-bold text-slate-500">{ordem.id}</p>
+                                    <p className="text-sm font-semibold text-slate-900">{ordem.ativo || '-'}</p>
                                   </td>
-                                  <td className="px-4 py-3 text-xs text-slate-400 hidden sm:table-cell">{ordem.setor || '-'}</td>
+                                  <td className="px-4 py-3 text-xs text-slate-500 hidden sm:table-cell">{ordem.setor || '-'}</td>
                                   <td className="px-4 py-3 hidden sm:table-cell">
                                     <span className={`inline-flex items-center gap-1.5 text-[10px] font-bold px-2 py-0.5 rounded-md border ${pStyle.cls}`}>
                                       <span className={`w-1.5 h-1.5 rounded-full ${pStyle.dot}`}></span>
@@ -15569,29 +15585,29 @@ const custoDetalheTitulo = custoDetalheItem
                                   <td className="px-4 py-3 hidden md:table-cell">
                                     {ordem.responsavel ? (
                                       <div className="flex items-center gap-2">
-                                        <div className="w-6 h-6 rounded bg-slate-700/60 flex items-center justify-center text-[8px] font-black text-slate-300 shrink-0">
+                                        <div className="w-6 h-6 rounded bg-slate-200 flex items-center justify-center text-[8px] font-black text-slate-700 shrink-0">
                                           {ordem.responsavel.substring(0, 2).toUpperCase()}
                                         </div>
-                                        <span className="text-xs text-slate-300">{ordem.responsavel}</span>
+                                        <span className="text-xs text-slate-700">{ordem.responsavel}</span>
                                       </div>
                                     ) : (
-                                      <span className="text-xs text-slate-600">—</span>
+                                      <span className="text-xs text-slate-500">—</span>
                                     )}
                                   </td>
                                   <td className="px-4 py-3 text-xs text-slate-500 hidden md:table-cell">{aberturaStr}</td>
                                   <td className="px-2 sm:px-4 py-3">
                                     <div className="flex items-center justify-end gap-0.5 sm:gap-1">
-                                      <button type="button" onClick={() => handleVisualizarOs(ordem)} title="Ver" className="flex items-center gap-1 px-1.5 sm:px-2.5 py-1 rounded text-[10px] font-semibold text-slate-400 hover:text-[#8fb2e8] hover:bg-[#1f3f7a]/15 transition-all">
+                                      <button type="button" onClick={() => handleVisualizarOs(ordem)} title="Ver" className="flex items-center gap-1 px-1.5 sm:px-2.5 py-1 rounded text-[10px] font-semibold text-slate-500 hover:text-[#1f3f7a] hover:bg-[#1f3f7a]/15 transition-all">
                                         <Eye size={13} /><span className="hidden sm:inline">Ver</span>
                                       </button>
-                                      <button type="button" onClick={() => handleEditarOs(ordem)} title="Editar" className="flex items-center gap-1 px-1.5 sm:px-2.5 py-1 rounded text-[10px] font-semibold text-slate-400 hover:text-cyan-300 hover:bg-cyan-500/10 transition-all">
+                                      <button type="button" onClick={() => handleEditarOs(ordem)} title="Editar" className="flex items-center gap-1 px-1.5 sm:px-2.5 py-1 rounded text-[10px] font-semibold text-slate-500 hover:text-cyan-700 hover:bg-cyan-500/10 transition-all">
                                         <Pencil size={13} /><span className="hidden sm:inline">Editar</span>
                                       </button>
-                                      <button type="button" onClick={() => handleImprimirOs(ordem)} title="Imprimir" className="flex items-center gap-1 px-1.5 sm:px-2.5 py-1 rounded text-[10px] font-semibold text-slate-500 hover:text-slate-200 hover:bg-slate-700/30 transition-all">
+                                      <button type="button" onClick={() => handleImprimirOs(ordem)} title="Imprimir" className="flex items-center gap-1 px-1.5 sm:px-2.5 py-1 rounded text-[10px] font-semibold text-slate-500 hover:text-slate-900 hover:bg-slate-200 transition-all">
                                         <Printer size={13} /><span className="hidden sm:inline">Imprimir</span>
                                       </button>
                                       {ordem.status === 'Finalizada' && (
-                                        <button type="button" onClick={() => atualizarOs(ordem.id, { status: 'Contestada' })} title="Reabrir" className="flex items-center gap-1 px-1.5 sm:px-2.5 py-1 rounded text-[10px] font-semibold text-rose-400 hover:bg-rose-500/10 transition-all">
+                                        <button type="button" onClick={() => atualizarOs(ordem.id, { status: 'Contestada' })} title="Reabrir" className="flex items-center gap-1 px-1.5 sm:px-2.5 py-1 rounded text-[10px] font-semibold text-rose-600 hover:bg-rose-500/10 transition-all">
                                           <RotateCcw size={13} /><span className="hidden sm:inline">Reabrir</span>
                                         </button>
                                       )}
@@ -15609,12 +15625,12 @@ const custoDetalheTitulo = custoDetalheItem
                             <tr>
                               <td className="px-4 py-12 text-center" colSpan={7}>
                                 <div className="flex flex-col items-center gap-2">
-                                  <Layers size={28} className="text-slate-700" />
+                                  <Layers size={28} className="text-slate-400" />
                                   <p className="text-sm text-slate-500">
                                     {manutencaoBusca ? `Nenhum resultado para "${manutencaoBusca}"` : manutencaoFiltroStatus !== 'Todas' ? `Nenhuma OS com status "${manutencaoFiltroStatus}"` : 'Sem ordens registradas'}
                                   </p>
                                   {(manutencaoBusca || manutencaoFiltroStatus !== 'Todas') && (
-                                    <button type="button" onClick={() => { setManutencaoBusca(''); setManutencaoFiltroStatus('Todas'); }} className="text-xs text-[#8fb2e8] hover:text-white">Limpar filtros</button>
+                                    <button type="button" onClick={() => { setManutencaoBusca(''); setManutencaoFiltroStatus('Todas'); }} className="text-xs text-[#1f3f7a] hover:text-slate-900">Limpar filtros</button>
                                   )}
                                 </div>
                               </td>
@@ -15627,16 +15643,16 @@ const custoDetalheTitulo = custoDetalheItem
                 )}
 
                 {subAbaManutencao === 'minhas' && (
-                  <div className="rounded-xl border border-slate-800/50 bg-slate-900/40 overflow-hidden">
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 py-3 border-b border-slate-800/40">
+                  <div className="rounded-xl border border-pcp-line bg-slate-50 overflow-hidden">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 py-3 border-b border-pcp-line">
                       <div>
-                        <h3 className="text-sm font-bold text-slate-100">Minhas Solicitações</h3>
+                        <h3 className="text-sm font-bold text-slate-900">Minhas Solicitações</h3>
                         <p className="text-[10px] text-slate-500">OS abertas por você — {minhasSolicitacoes.length} registros</p>
                       </div>
                       <button
                         type="button"
                         onClick={abrirNovaOs}
-                        className="shrink-0 flex items-center gap-1.5 rounded-lg bg-[#2f5aa8] text-white text-xs font-bold px-3.5 py-2 hover:bg-[#25488c] transition-colors"
+                        className="shrink-0 flex items-center gap-1.5 rounded-lg bg-[#14306e] text-white text-xs font-bold px-3.5 py-2 hover:bg-[#1d3d85] transition-colors"
                       >
                         <Plus size={12} />
                         Nova OS
@@ -15644,7 +15660,7 @@ const custoDetalheTitulo = custoDetalheItem
                     </div>
                     <div className="overflow-x-auto">
                       <table className="w-full text-left">
-                        <thead className="bg-slate-950/40 text-slate-500 text-[10px] uppercase tracking-wider border-b border-slate-800/30">
+                        <thead className="bg-slate-50 text-slate-500 text-[10px] uppercase tracking-wider border-b border-pcp-line">
                           <tr>
                             <th className="px-2 sm:px-4 py-3 font-bold">OS / Ativo</th>
                             <th className="px-4 py-3 font-bold hidden sm:table-cell">Setor</th>
@@ -15654,44 +15670,44 @@ const custoDetalheTitulo = custoDetalheItem
                             <th className="px-2 sm:px-4 py-3 font-bold text-right">Ações</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-800/25">
+                        <tbody className="divide-y divide-slate-200">
                           {manutencaoOrdensLoading ? (
                             <tr>
                               <td className="px-4 py-8 text-sm text-slate-500 text-center" colSpan={6}>
                                 <div className="flex items-center justify-center gap-2">
-                                  <div className="w-4 h-4 border-2 border-slate-600 border-t-slate-300 rounded-full animate-spin"></div>
+                                  <div className="w-4 h-4 border-2 border-slate-300 border-t-slate-300 rounded-full animate-spin"></div>
                                   Carregando...
                                 </div>
                               </td>
                             </tr>
                           ) : manutencaoOrdensError ? (
-                            <tr><td className="px-4 py-6 text-sm text-rose-400" colSpan={6}>{manutencaoOrdensError}</td></tr>
+                            <tr><td className="px-4 py-6 text-sm text-rose-600" colSpan={6}>{manutencaoOrdensError}</td></tr>
                           ) : minhasSolicitacoes.length ? (
                             minhasSolicitacoes.map((ordem) => {
                               const statusColor = {
-                                'aberta': 'text-blue-300',
-                                'contestada': 'text-rose-300',
-                                'em andamento': 'text-amber-300',
-                                'finalizada': 'text-emerald-300',
+                                'aberta': 'text-blue-700',
+                                'contestada': 'text-rose-700',
+                                'em andamento': 'text-amber-700',
+                                'finalizada': 'text-emerald-700',
                                 'cancelada': 'text-slate-500',
-                                'aguardando peca': 'text-purple-300',
-                              }[(ordem.status || '').toLowerCase()] || 'text-slate-400';
+                                'aguardando peca': 'text-purple-700',
+                              }[(ordem.status || '').toLowerCase()] || 'text-slate-500';
                               const prioridadeMap = {
-                                'critica': { cls: 'text-rose-300 bg-rose-500/10 border-rose-400/25', dot: 'bg-rose-400' },
-                                'alta': { cls: 'text-amber-300 bg-amber-500/10 border-amber-400/25', dot: 'bg-amber-400' },
-                                'media': { cls: 'text-blue-300 bg-blue-500/10 border-blue-400/20', dot: 'bg-blue-400' },
-                                'baixa': { cls: 'text-slate-400 bg-slate-800/40 border-slate-600/25', dot: 'bg-slate-500' },
+                                'critica': { cls: 'text-rose-700 bg-rose-500/10 border-rose-400/25', dot: 'bg-rose-400' },
+                                'alta': { cls: 'text-amber-700 bg-amber-500/10 border-amber-400/25', dot: 'bg-amber-400' },
+                                'media': { cls: 'text-blue-700 bg-blue-500/10 border-blue-400/20', dot: 'bg-blue-400' },
+                                'baixa': { cls: 'text-slate-500 bg-slate-100 border-slate-300', dot: 'bg-slate-500' },
                               };
                               const pStyle = prioridadeMap[(ordem.prioridade || '').toLowerCase()] || prioridadeMap['baixa'];
                               const abertura = ordem.createdAt || ordem.dataFalha;
                               const aberturaStr = abertura ? new Date(abertura).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '-';
                               return (
-                                <tr key={ordem.id} className="hover:bg-slate-800/15 transition-colors">
+                                <tr key={ordem.id} className="hover:bg-slate-100 transition-colors">
                                   <td className="px-2 sm:px-4 py-3">
-                                    <p className="text-[11px] font-bold text-slate-400">{ordem.id}</p>
-                                    <p className="text-sm font-semibold text-slate-100">{ordem.ativo || '-'}</p>
+                                    <p className="text-[11px] font-bold text-slate-500">{ordem.id}</p>
+                                    <p className="text-sm font-semibold text-slate-900">{ordem.ativo || '-'}</p>
                                   </td>
-                                  <td className="px-4 py-3 text-xs text-slate-400 hidden sm:table-cell">{ordem.setor || '-'}</td>
+                                  <td className="px-4 py-3 text-xs text-slate-500 hidden sm:table-cell">{ordem.setor || '-'}</td>
                                   <td className="px-4 py-3 hidden sm:table-cell">
                                     <span className={`inline-flex items-center gap-1.5 text-[10px] font-bold px-2 py-0.5 rounded-md border ${pStyle.cls}`}>
                                       <span className={`w-1.5 h-1.5 rounded-full ${pStyle.dot}`}></span>
@@ -15704,17 +15720,17 @@ const custoDetalheTitulo = custoDetalheItem
                                   <td className="px-4 py-3 text-xs text-slate-500 hidden md:table-cell">{aberturaStr}</td>
                                   <td className="px-2 sm:px-4 py-3">
                                     <div className="flex items-center justify-end gap-0.5 sm:gap-1">
-                                      <button type="button" onClick={() => handleVisualizarOs(ordem)} title="Ver" className="flex items-center gap-1 px-1.5 sm:px-2.5 py-1 rounded text-[10px] font-semibold text-slate-400 hover:text-[#8fb2e8] hover:bg-[#1f3f7a]/15 transition-all">
+                                      <button type="button" onClick={() => handleVisualizarOs(ordem)} title="Ver" className="flex items-center gap-1 px-1.5 sm:px-2.5 py-1 rounded text-[10px] font-semibold text-slate-500 hover:text-[#1f3f7a] hover:bg-[#1f3f7a]/15 transition-all">
                                         <Eye size={13} /><span className="hidden sm:inline">Ver</span>
                                       </button>
-                                      <button type="button" onClick={() => handleEditarOs(ordem)} title="Editar" className="flex items-center gap-1 px-1.5 sm:px-2.5 py-1 rounded text-[10px] font-semibold text-slate-400 hover:text-cyan-300 hover:bg-cyan-500/10 transition-all">
+                                      <button type="button" onClick={() => handleEditarOs(ordem)} title="Editar" className="flex items-center gap-1 px-1.5 sm:px-2.5 py-1 rounded text-[10px] font-semibold text-slate-500 hover:text-cyan-700 hover:bg-cyan-500/10 transition-all">
                                         <Pencil size={13} /><span className="hidden sm:inline">Editar</span>
                                       </button>
-                                      <button type="button" onClick={() => handleImprimirOs(ordem)} title="Imprimir" className="flex items-center gap-1 px-1.5 sm:px-2.5 py-1 rounded text-[10px] font-semibold text-slate-500 hover:text-slate-200 hover:bg-slate-700/30 transition-all">
+                                      <button type="button" onClick={() => handleImprimirOs(ordem)} title="Imprimir" className="flex items-center gap-1 px-1.5 sm:px-2.5 py-1 rounded text-[10px] font-semibold text-slate-500 hover:text-slate-900 hover:bg-slate-200 transition-all">
                                         <Printer size={13} /><span className="hidden sm:inline">Imprimir</span>
                                       </button>
                                       {ordem.status === 'Finalizada' && (
-                                        <button type="button" onClick={() => atualizarOs(ordem.id, { status: 'Contestada' })} title="Reabrir" className="flex items-center gap-1 px-1.5 sm:px-2.5 py-1 rounded text-[10px] font-semibold text-rose-400 hover:bg-rose-500/10 transition-all">
+                                        <button type="button" onClick={() => atualizarOs(ordem.id, { status: 'Contestada' })} title="Reabrir" className="flex items-center gap-1 px-1.5 sm:px-2.5 py-1 rounded text-[10px] font-semibold text-rose-600 hover:bg-rose-500/10 transition-all">
                                           <RotateCcw size={13} /><span className="hidden sm:inline">Reabrir</span>
                                         </button>
                                       )}
@@ -15727,9 +15743,9 @@ const custoDetalheTitulo = custoDetalheItem
                             <tr>
                               <td className="px-4 py-12 text-center" colSpan={6}>
                                 <div className="flex flex-col items-center gap-3">
-                                  <Users size={28} className="text-slate-700" />
+                                  <Users size={28} className="text-slate-400" />
                                   <p className="text-sm text-slate-500">Você ainda não abriu nenhuma OS</p>
-                                  <button type="button" onClick={abrirNovaOs} className="flex items-center gap-1.5 text-xs font-bold text-[#8fb2e8] hover:text-white transition-colors">
+                                  <button type="button" onClick={abrirNovaOs} className="flex items-center gap-1.5 text-xs font-bold text-[#1f3f7a] hover:text-slate-900 transition-colors">
                                     <Plus size={12} />
                                     Abrir primeira OS
                                   </button>
@@ -15744,42 +15760,42 @@ const custoDetalheTitulo = custoDetalheItem
                 )}
 
                 {subAbaManutencao === 'agenda' && (
-                  <div className="rounded-2xl border border-slate-800/50 bg-gradient-to-b from-slate-900/60 to-slate-900/30 p-10 shadow-md text-center">
+                  <div className="rounded-2xl border border-pcp-line bg-gradient-to-b from-white to-slate-50 p-10 shadow-md text-center">
                     <div className="flex flex-col items-center gap-3">
-                      <div className="w-12 h-12 rounded-xl bg-slate-800/30 border border-slate-700/30 flex items-center justify-center">
+                      <div className="w-12 h-12 rounded-xl bg-slate-100 border border-slate-300 flex items-center justify-center">
                         <CalendarIcon size={22} className="text-slate-500" />
                       </div>
                       <p className="text-sm text-slate-500 font-medium">Agenda sem dados no momento</p>
-                      <p className="text-xs text-slate-600">Funcionalidade em desenvolvimento</p>
+                      <p className="text-xs text-slate-500">Funcionalidade em desenvolvimento</p>
                     </div>
                   </div>
                 )}
 
                 {subAbaManutencao === 'ativos' && (
                   <div className="space-y-5">
-                    <div className="rounded-2xl border border-slate-800/50 bg-gradient-to-b from-slate-900/60 to-slate-900/30 p-6 shadow-md">
+                    <div className="rounded-2xl border border-pcp-line bg-gradient-to-b from-white to-slate-50 p-6 shadow-md">
                       <div className="flex flex-col gap-2 md:flex-row md:items-end md:justify-between">
                         <div>
-                          <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-[#8fb2e8]/70">Cadastro de ativos</p>
-                          <h3 className="mt-1 text-lg font-black text-white">Registrar máquina para abertura de OS</h3>
-                          <p className="mt-1 text-xs text-slate-400">
+                          <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-[#1f3f7a]/70">Cadastro de ativos</p>
+                          <h3 className="mt-1 text-lg font-black text-slate-900">Registrar máquina para abertura de OS</h3>
+                          <p className="mt-1 text-xs text-slate-500">
                             Os ativos salvos aqui entram imediatamente na seleção da OS de manutenção.
                           </p>
                         </div>
-                        <div className="rounded-xl border border-slate-700/50 bg-slate-900/40 px-4 py-3 text-xs text-slate-300">
-                          Base atual: <span className="font-black text-white">{listaMaquinas.length}</span> ativo(s)
+                        <div className="rounded-xl border border-slate-300 bg-slate-50 px-4 py-3 text-xs text-slate-700">
+                          Base atual: <span className="font-black text-slate-900">{listaMaquinas.length}</span> ativo(s)
                         </div>
                       </div>
                     </div>
 
                     <div className="grid grid-cols-1 gap-5 xl:grid-cols-[420px_minmax(0,1fr)]">
-                      <div className="rounded-2xl border border-slate-800/50 bg-gradient-to-b from-slate-900/60 to-slate-900/30 p-6 shadow-md">
+                      <div className="rounded-2xl border border-pcp-line bg-gradient-to-b from-white to-slate-50 p-6 shadow-md">
                         <div className="flex items-center gap-3">
-                          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#2f5aa8]/25 bg-[#2f5aa8]/15">
-                            <Plus size={16} className="text-[#8fb2e8]" />
+                          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#14306e]/25 bg-[#14306e]/15">
+                            <Plus size={16} className="text-[#1f3f7a]" />
                           </div>
                           <div>
-                            <h4 className="text-sm font-black uppercase tracking-wider text-slate-200">Novo ativo</h4>
+                            <h4 className="text-sm font-black uppercase tracking-wider text-slate-800">Novo ativo</h4>
                             <p className="text-[10px] text-slate-500">Cadastre máquinas e veículos sem sair da manutenção.</p>
                           </div>
                         </div>
@@ -15797,24 +15813,24 @@ const custoDetalheTitulo = custoDetalheItem
                           }}
                         >
                           <div>
-                            <label className="text-xs font-bold text-slate-400">Nome da máquina</label>
+                            <label className="text-xs font-bold text-slate-500">Nome da máquina</label>
                             <input
                               name="nomeMaq"
                               type="text"
-                              className="mt-2 w-full rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-[#2f5aa8]"
+                              className="mt-2 w-full rounded-lg border border-pcp-line bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-[#14306e]"
                               placeholder="Ex: Prensa hidráulica 03"
                               required
                             />
                           </div>
                           <div>
-                            <label className="text-xs font-bold text-slate-400">Centro de custo</label>
+                            <label className="text-xs font-bold text-slate-500">Centro de custo</label>
                             <input
                               value={novoAtivoCc}
                               onChange={(e) => setNovoAtivoCc(e.target.value)}
                               list="novo-ativo-cc-opcoes"
                               autoComplete="off"
                               placeholder="Ex: Industria, Transporte, Corte..."
-                              className="mt-2 w-full rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-[#2f5aa8]"
+                              className="mt-2 w-full rounded-lg border border-pcp-line bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-[#14306e]"
                               required
                             />
                             <datalist id="novo-ativo-cc-opcoes">
@@ -15833,11 +15849,11 @@ const custoDetalheTitulo = custoDetalheItem
                           </div>
                           {normalizarTexto(novoAtivoCc) === 'industria' && (
                             <div>
-                              <label className="text-xs font-bold text-slate-400">Processo da indústria</label>
+                              <label className="text-xs font-bold text-slate-500">Processo da indústria</label>
                               <select
                                 value={novoAtivoProcesso}
                                 onChange={(e) => setNovoAtivoProcesso(e.target.value)}
-                                className="mt-2 w-full rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-[#2f5aa8]"
+                                className="mt-2 w-full rounded-lg border border-pcp-line bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-[#14306e]"
                               >
                                 <option value="">Selecione o processo</option>
                                 {listaSetores
@@ -15849,21 +15865,21 @@ const custoDetalheTitulo = custoDetalheItem
                             </div>
                           )}
                           {maquinasErro && (
-                            <div className="rounded-lg border border-rose-500/20 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-300">
+                            <div className="rounded-lg border border-rose-500/20 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-700">
                               {maquinasErro}
                             </div>
                           )}
                           <div className="flex gap-3">
                             <button
                               type="submit"
-                              className="flex-1 rounded-xl bg-gradient-to-r from-[#2f5aa8] to-[#1f3f7a] px-4 py-3 text-xs font-black text-white shadow-lg shadow-[#1f3f7a]/25 transition-all duration-200 hover:brightness-110"
+                              className="flex-1 rounded-xl bg-gradient-to-r from-[#14306e] to-[#1f3f7a] px-4 py-3 text-xs font-black text-slate-900 shadow-lg shadow-[#1f3f7a]/25 transition-all duration-200 hover:brightness-110"
                             >
                               Salvar ativo
                             </button>
                             <button
                               type="button"
                               onClick={handleResetNovoAtivoForm}
-                              className="rounded-xl border border-slate-700/60 bg-slate-900/30 px-4 py-3 text-xs font-bold text-slate-300 hover:border-slate-500 hover:text-white"
+                              className="rounded-xl border border-slate-300 bg-slate-50 px-4 py-3 text-xs font-bold text-slate-700 hover:border-slate-400 hover:text-slate-900"
                             >
                               Limpar
                             </button>
@@ -15871,10 +15887,10 @@ const custoDetalheTitulo = custoDetalheItem
                         </form>
                       </div>
 
-                      <div className="rounded-2xl border border-slate-800/50 bg-gradient-to-b from-slate-900/60 to-slate-900/30 shadow-md overflow-hidden">
-                        <div className="flex flex-col gap-3 border-b border-slate-800/40 bg-slate-900/30 p-5 md:flex-row md:items-center md:justify-between">
+                      <div className="rounded-2xl border border-pcp-line bg-gradient-to-b from-white to-slate-50 shadow-md overflow-hidden">
+                        <div className="flex flex-col gap-3 border-b border-pcp-line bg-slate-50 p-5 md:flex-row md:items-center md:justify-between">
                           <div>
-                            <h4 className="text-sm font-black uppercase tracking-wider text-slate-200">Ativos cadastrados</h4>
+                            <h4 className="text-sm font-black uppercase tracking-wider text-slate-800">Ativos cadastrados</h4>
                             <p className="text-[10px] text-slate-500">Use o filtro para revisar a base usada pela abertura de OS.</p>
                           </div>
                           <div className="flex items-center gap-2">
@@ -15882,7 +15898,7 @@ const custoDetalheTitulo = custoDetalheItem
                             <select
                               value={filtroAtivos}
                               onChange={(e) => setFiltroAtivos(e.target.value)}
-                              className="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs font-semibold text-slate-200 outline-none"
+                              className="rounded-lg border border-pcp-line bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 outline-none"
                             >
                               <option>Todos</option>
                               {Array.from(new Set(listaMaquinas.map((m) => m.setor).filter(Boolean))).sort().map((s) => (
@@ -15895,14 +15911,14 @@ const custoDetalheTitulo = custoDetalheItem
                         <div className="grid grid-cols-1 gap-4 p-5 md:grid-cols-2">
                           {ativosFiltrados.length ? (
                             ativosFiltrados.map((m) => (
-                              <div key={m.id} className="flex items-start justify-between gap-4 rounded-xl border border-slate-800/40 bg-slate-950/20 p-4">
+                              <div key={m.id} className="flex items-start justify-between gap-4 rounded-xl border border-pcp-line bg-slate-50 p-4">
                                 <div className="min-w-0">
-                                  <p className="truncate text-sm font-bold text-white">{m.nome}</p>
-                                  <p className="mt-1 text-[10px] font-bold uppercase tracking-wide text-[#8fb2e8]">
+                                  <p className="truncate text-sm font-bold text-slate-900">{m.nome}</p>
+                                  <p className="mt-1 text-[10px] font-bold uppercase tracking-wide text-[#1f3f7a]">
                                     {m.setor || 'Sem setor'}
                                   </p>
                                   {normalizarTexto(m.setor) === 'industria' && (
-                                    <p className="mt-1 text-[10px] font-semibold uppercase tracking-wide text-emerald-300">
+                                    <p className="mt-1 text-[10px] font-semibold uppercase tracking-wide text-emerald-700">
                                       {m.processo ? `Processo: ${m.processo}` : 'Sem processo'}
                                     </p>
                                   )}
@@ -15911,7 +15927,7 @@ const custoDetalheTitulo = custoDetalheItem
                                   {normalizarTexto(m.setor) === 'industria' && (
                                     <button
                                       type="button"
-                                      className="text-[10px] font-bold text-cyan-300 hover:text-cyan-200"
+                                      className="text-[10px] font-bold text-cyan-700 hover:text-cyan-700"
                                       onClick={() => {
                                         setProcessoEditId(m.id);
                                         setProcessoEditValue(m.processo || '');
@@ -15924,7 +15940,7 @@ const custoDetalheTitulo = custoDetalheItem
                                   <button
                                     type="button"
                                     onClick={() => handleExcluirMaquina(m.id)}
-                                    className="text-[10px] font-bold text-rose-400 hover:text-rose-300"
+                                    className="text-[10px] font-bold text-rose-600 hover:text-rose-700"
                                   >
                                     Excluir
                                   </button>
@@ -15932,7 +15948,7 @@ const custoDetalheTitulo = custoDetalheItem
                               </div>
                             ))
                           ) : (
-                            <div className="col-span-full rounded-xl border border-slate-800/40 bg-slate-950/20 p-8 text-center text-sm text-slate-500">
+                            <div className="col-span-full rounded-xl border border-pcp-line bg-slate-50 p-8 text-center text-sm text-slate-500">
                               Nenhum ativo encontrado para o filtro atual.
                             </div>
                           )}
@@ -15947,10 +15963,10 @@ const custoDetalheTitulo = custoDetalheItem
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-3">
                         <div className="w-8 h-8 rounded-lg bg-cyan-500/10 border border-cyan-500/15 flex items-center justify-center">
-                          <UserCog size={14} className="text-cyan-400" />
+                          <UserCog size={14} className="text-cyan-600" />
                         </div>
                         <div>
-                          <h3 className="text-sm font-black text-slate-200 uppercase tracking-wider">Guia do Operador</h3>
+                          <h3 className="text-sm font-black text-slate-800 uppercase tracking-wider">Guia do Operador</h3>
                           <p className="text-[10px] text-slate-500">Passo a passo de como abrir, assumir e acompanhar OS</p>
                         </div>
                       </div>
@@ -15958,7 +15974,7 @@ const custoDetalheTitulo = custoDetalheItem
                         <button
                           type="button"
                           onClick={handleBaixarGuiaTreinamentoPdf}
-                          className="rounded-lg border border-slate-600/50 bg-slate-800/30 px-4 py-2 text-xs font-bold text-slate-200 hover:bg-slate-700/40 hover:border-slate-500 transition-all duration-200"
+                          className="rounded-lg border border-slate-300 bg-slate-100 px-4 py-2 text-xs font-bold text-slate-800 hover:bg-slate-200 hover:border-slate-400 transition-all duration-200"
                         >
                           Baixar PDF
                         </button>
@@ -15969,7 +15985,7 @@ const custoDetalheTitulo = custoDetalheItem
                             setTourOperadorOpen(true);
                           }}
                           title="Guia interativo"
-                          className="rounded-lg border border-[#2f5aa8]/35 bg-[#2f5aa8]/[0.08] px-4 py-2 text-xs font-bold text-[#c3d6f5] hover:bg-[#2f5aa8]/[0.16] hover:border-[#2f5aa8]/45 transition-all duration-200"
+                          className="rounded-lg border border-[#14306e]/35 bg-[#14306e]/[0.08] px-4 py-2 text-xs font-bold text-[#1f3f7a] hover:bg-[#14306e]/[0.16] hover:border-[#14306e]/45 transition-all duration-200"
                         >
                           Guia interativo
                         </button>
@@ -15978,15 +15994,15 @@ const custoDetalheTitulo = custoDetalheItem
 
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
                     {/* Fila de OS */}
-                    <div data-tour="fila-os" className="rounded-2xl border border-slate-800/50 bg-gradient-to-b from-slate-900/60 to-slate-900/30 p-6 shadow-md">
+                    <div data-tour="fila-os" className="rounded-2xl border border-pcp-line bg-gradient-to-b from-white to-slate-50 p-6 shadow-md">
                       <div className="flex items-center justify-between mb-4">
                         <div className="flex items-center gap-2">
                           <div className="w-7 h-7 rounded-lg bg-blue-500/10 border border-blue-500/15 flex items-center justify-center">
-                            <Layers size={12} className="text-blue-400" />
+                            <Layers size={12} className="text-blue-600" />
                           </div>
-                          <h3 className="text-sm font-black text-slate-200 uppercase tracking-wider">Fila de OS</h3>
+                          <h3 className="text-sm font-black text-slate-800 uppercase tracking-wider">Fila de OS</h3>
                         </div>
-                        <span className="text-[9px] font-bold px-2.5 py-1 rounded-md bg-blue-500/[0.08] text-blue-300 border border-blue-400/15">
+                        <span className="text-[9px] font-bold px-2.5 py-1 rounded-md bg-blue-500/[0.08] text-blue-700 border border-blue-400/15">
                           {manutencaoOperadorListas.abertas.length} abertas
                         </span>
                       </div>
@@ -15994,18 +16010,18 @@ const custoDetalheTitulo = custoDetalheItem
                         <div className="space-y-3">
                           {manutencaoOperadorListas.abertas.map((os) => {
                             const prioridadeColor = {
-                              'Critica': 'bg-rose-500/15 text-rose-300 border-rose-400/25',
-                              'Alta': 'bg-amber-500/15 text-amber-300 border-amber-400/25',
-                              'Media': 'bg-blue-500/10 text-blue-300 border-blue-400/20',
-                              'Baixa': 'bg-slate-700/30 text-slate-400 border-slate-600/20',
-                            }[os.prioridade] || 'bg-slate-700/30 text-slate-400 border-slate-600/20';
+                              'Critica': 'bg-rose-500/15 text-rose-700 border-rose-400/25',
+                              'Alta': 'bg-amber-500/15 text-amber-700 border-amber-400/25',
+                              'Media': 'bg-blue-500/10 text-blue-700 border-blue-400/20',
+                              'Baixa': 'bg-slate-200 text-slate-500 border-slate-300',
+                            }[os.prioridade] || 'bg-slate-200 text-slate-500 border-slate-300';
                             const tempoAberta = os.createdAt ? (() => {
                               const diff = Date.now() - new Date(os.createdAt).getTime();
                               const h = Math.floor(diff / 3600000);
                               return h < 1 ? 'Há menos de 1h' : h < 24 ? `Há ${h}h` : `Há ${Math.floor(h/24)}d`;
                             })() : null;
                             return (
-                              <div key={os.id} className="rounded-xl border border-slate-800/30 bg-slate-900/30 p-4 hover:bg-slate-800/30 transition-all duration-200">
+                              <div key={os.id} className="rounded-xl border border-pcp-line bg-slate-50 p-4 hover:bg-slate-100 transition-all duration-200">
                                 <div className="flex items-start justify-between gap-3">
                                   <div className="min-w-0 flex-1">
                                     <div className="flex items-center gap-2 mb-1 flex-wrap">
@@ -16014,14 +16030,14 @@ const custoDetalheTitulo = custoDetalheItem
                                         <span className={`text-[9px] font-bold px-2 py-0.5 rounded-md border ${prioridadeColor}`}>{os.prioridade}</span>
                                       )}
                                       {os.tipo && (
-                                        <span className="text-[9px] font-bold px-2 py-0.5 rounded-md border border-slate-700/30 bg-slate-800/30 text-slate-400">{os.tipo}</span>
+                                        <span className="text-[9px] font-bold px-2 py-0.5 rounded-md border border-slate-300 bg-slate-100 text-slate-500">{os.tipo}</span>
                                       )}
                                     </div>
-                                    <p className="text-sm font-bold text-white">{os.ativo || os.id}</p>
+                                    <p className="text-sm font-bold text-slate-900">{os.ativo || os.id}</p>
                                     {os.sintoma && (
-                                      <p className="text-[11px] text-slate-400 mt-0.5 line-clamp-1">{os.sintoma}</p>
+                                      <p className="text-[11px] text-slate-500 mt-0.5 line-clamp-1">{os.sintoma}</p>
                                     )}
-                                    <p className="text-[10px] text-slate-600 mt-1">
+                                    <p className="text-[10px] text-slate-500 mt-1">
                                       {os.setor || 'Sem setor'}{tempoAberta ? ` · ${tempoAberta}` : ''}{os.solicitante ? ` · ${os.solicitante}` : ''}
                                     </p>
                                   </div>
@@ -16033,7 +16049,7 @@ const custoDetalheTitulo = custoDetalheItem
                                       setAssumirErro('');
                                     }}
                                     data-tour="assumir-os"
-                                    className="rounded-lg border border-cyan-400/30 bg-cyan-500/[0.07] px-3 py-1.5 text-xs font-bold text-cyan-200 hover:bg-cyan-500/15 hover:border-cyan-400/40 transition-all duration-200 shrink-0"
+                                    className="rounded-lg border border-cyan-400/30 bg-cyan-500/[0.07] px-3 py-1.5 text-xs font-bold text-cyan-700 hover:bg-cyan-500/15 hover:border-cyan-400/40 transition-all duration-200 shrink-0"
                                   >
                                     Assumir
                                   </button>
@@ -16043,23 +16059,23 @@ const custoDetalheTitulo = custoDetalheItem
                           })}
                         </div>
                       ) : (
-                        <div className="rounded-xl border border-slate-800/30 bg-slate-950/20 p-6 text-sm text-slate-500 text-center">
-                          <Layers size={20} className="text-slate-600 mx-auto mb-2" />
+                        <div className="rounded-xl border border-pcp-line bg-slate-50 p-6 text-sm text-slate-500 text-center">
+                          <Layers size={20} className="text-slate-500 mx-auto mb-2" />
                           Nenhuma OS aguardando atendimento
                         </div>
                       )}
                     </div>
 
                     {/* Minhas OS */}
-                    <div data-tour="minhas-os" className="rounded-2xl border border-slate-800/50 bg-gradient-to-b from-slate-900/60 to-slate-900/30 p-6 shadow-md">
+                    <div data-tour="minhas-os" className="rounded-2xl border border-pcp-line bg-gradient-to-b from-white to-slate-50 p-6 shadow-md">
                       <div className="flex items-center justify-between mb-4">
                         <div className="flex items-center gap-2">
                           <div className="w-7 h-7 rounded-lg bg-emerald-500/10 border border-emerald-500/15 flex items-center justify-center">
-                            <Wrench size={12} className="text-emerald-400" />
+                            <Wrench size={12} className="text-emerald-600" />
                           </div>
-                          <h3 className="text-sm font-black text-slate-200 uppercase tracking-wider">Minhas OS</h3>
+                          <h3 className="text-sm font-black text-slate-800 uppercase tracking-wider">Minhas OS</h3>
                         </div>
-                        <span className="text-[9px] font-bold px-2.5 py-1 rounded-md bg-emerald-500/[0.08] text-emerald-300 border border-emerald-400/15">
+                        <span className="text-[9px] font-bold px-2.5 py-1 rounded-md bg-emerald-500/[0.08] text-emerald-700 border border-emerald-400/15">
                           {manutencaoOperadorListas.minhas.length} atribuída(s)
                         </span>
                       </div>
@@ -16067,36 +16083,36 @@ const custoDetalheTitulo = custoDetalheItem
                         <div className="space-y-3">
                           {manutencaoOperadorListas.minhas.map((os) => {
                             const statusColor = {
-                              'Em andamento': 'bg-amber-500/12 text-amber-300 border-amber-400/25',
-                              'Aguardando peca': 'bg-purple-500/12 text-purple-300 border-purple-400/25',
-                              'Aberta': 'bg-blue-500/12 text-blue-300 border-blue-400/25',
-                              'Contestada': 'bg-rose-500/12 text-rose-300 border-rose-400/25',
-                            }[os.status] || 'bg-slate-700/20 text-slate-400 border-slate-600/20';
+                              'Em andamento': 'bg-amber-500/12 text-amber-700 border-amber-400/25',
+                              'Aguardando peca': 'bg-purple-500/12 text-purple-700 border-purple-400/25',
+                              'Aberta': 'bg-blue-500/12 text-blue-700 border-blue-400/25',
+                              'Contestada': 'bg-rose-500/12 text-rose-700 border-rose-400/25',
+                            }[os.status] || 'bg-slate-200 text-slate-500 border-slate-300';
                             const maquinaParada = os.statusMaquina === 'Parada' || os.parada === 'Sim';
                             return (
-                              <div key={os.id} className={`rounded-xl border p-4 hover:bg-slate-800/30 transition-all duration-200 ${maquinaParada ? 'border-rose-500/20 bg-rose-950/10' : 'border-slate-800/30 bg-slate-900/30'}`}>
+                              <div key={os.id} className={`rounded-xl border p-4 hover:bg-slate-100 transition-all duration-200 ${maquinaParada ? 'border-rose-500/20 bg-rose-950/10' : 'border-pcp-line bg-slate-50'}`}>
                                 <div className="flex items-start justify-between gap-3">
                                   <div className="min-w-0 flex-1">
                                     <div className="flex items-center gap-2 mb-1 flex-wrap">
                                       <span className="text-[9px] font-bold text-slate-500 font-mono">{os.id}</span>
                                       <span className={`text-[9px] font-bold px-2 py-0.5 rounded-md border ${statusColor}`}>{os.status || '-'}</span>
                                       {maquinaParada && (
-                                        <span className="text-[9px] font-bold px-2 py-0.5 rounded-md border border-rose-400/25 bg-rose-500/10 text-rose-300">Máq. parada</span>
+                                        <span className="text-[9px] font-bold px-2 py-0.5 rounded-md border border-rose-400/25 bg-rose-500/10 text-rose-700">Máq. parada</span>
                                       )}
                                     </div>
-                                    <p className="text-sm font-bold text-white truncate">{os.ativo || os.id}</p>
+                                    <p className="text-sm font-bold text-slate-900 truncate">{os.ativo || os.id}</p>
                                     {os.sintoma && (
-                                      <p className="text-[11px] text-slate-400 mt-0.5 line-clamp-1">{os.sintoma}</p>
+                                      <p className="text-[11px] text-slate-500 mt-0.5 line-clamp-1">{os.sintoma}</p>
                                     )}
-                                    <p className="text-[10px] text-slate-600 mt-1">{os.setor || 'Sem setor'}{os.prioridade ? ` · ${os.prioridade}` : ''}</p>
+                                    <p className="text-[10px] text-slate-500 mt-1">{os.setor || 'Sem setor'}{os.prioridade ? ` · ${os.prioridade}` : ''}</p>
                                   </div>
                                 </div>
-                                <div data-tour="acoes-os" className="flex flex-wrap items-center gap-1.5 text-xs mt-3 pt-3 border-t border-slate-800/30">
+                                <div data-tour="acoes-os" className="flex flex-wrap items-center gap-1.5 text-xs mt-3 pt-3 border-t border-pcp-line">
                                   {os.status === 'Finalizada' ? (
                                     <button
                                       type="button"
                                       onClick={() => atualizarOs(os.id, { status: 'Contestada' })}
-                                      className="rounded-lg border border-rose-400/25 bg-rose-500/[0.06] px-2.5 py-1 font-bold text-rose-300 hover:bg-rose-500/15 transition-all"
+                                      className="rounded-lg border border-rose-400/25 bg-rose-500/[0.06] px-2.5 py-1 font-bold text-rose-700 hover:bg-rose-500/15 transition-all"
                                     >
                                       Reabrir
                                     </button>
@@ -16104,7 +16120,7 @@ const custoDetalheTitulo = custoDetalheItem
                                     <button
                                       type="button"
                                       onClick={() => atualizarOs(os.id, { status: 'Em andamento' })}
-                                      className="rounded-lg border border-blue-400/25 bg-blue-500/[0.06] px-2.5 py-1 font-bold text-blue-300 hover:bg-blue-500/15 transition-all"
+                                      className="rounded-lg border border-blue-400/25 bg-blue-500/[0.06] px-2.5 py-1 font-bold text-blue-700 hover:bg-pcp-navy-hover/15 transition-all"
                                     >
                                       Iniciar
                                     </button>
@@ -16113,7 +16129,7 @@ const custoDetalheTitulo = custoDetalheItem
                                     <button
                                       type="button"
                                       onClick={() => atualizarOs(os.id, { status: 'Aguardando peca' })}
-                                      className="rounded-lg border border-amber-400/25 bg-amber-500/[0.06] px-2.5 py-1 font-bold text-amber-300 hover:bg-amber-500/15 transition-all"
+                                      className="rounded-lg border border-amber-400/25 bg-amber-500/[0.06] px-2.5 py-1 font-bold text-amber-700 hover:bg-amber-500/15 transition-all"
                                     >
                                       Pausar
                                     </button>
@@ -16122,7 +16138,7 @@ const custoDetalheTitulo = custoDetalheItem
                                     <button
                                       type="button"
                                       onClick={() => atualizarOs(os.id, { status: 'Finalizada', fechadaEm: new Date().toISOString() })}
-                                      className="rounded-lg border border-emerald-400/25 bg-emerald-500/[0.06] px-2.5 py-1 font-bold text-emerald-300 hover:bg-emerald-500/15 transition-all"
+                                      className="rounded-lg border border-emerald-400/25 bg-emerald-500/[0.06] px-2.5 py-1 font-bold text-emerald-700 hover:bg-emerald-500/15 transition-all"
                                     >
                                       Finalizar
                                     </button>
@@ -16130,14 +16146,14 @@ const custoDetalheTitulo = custoDetalheItem
                                   <button
                                     type="button"
                                     onClick={() => handleVisualizarOs(os)}
-                                    className="rounded-lg border border-[#2f5aa8]/25 bg-[#1f3f7a]/[0.06] px-2.5 py-1 font-bold text-[#8fb2e8] hover:bg-[#1f3f7a]/15 transition-all"
+                                    className="rounded-lg border border-[#14306e]/25 bg-[#1f3f7a]/[0.06] px-2.5 py-1 font-bold text-[#1f3f7a] hover:bg-[#1f3f7a]/15 transition-all"
                                   >
                                     Ver
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => handleEditarOs(os)}
-                                    className="rounded-lg border border-slate-600/30 bg-slate-800/20 px-2.5 py-1 font-bold text-slate-300 hover:bg-slate-700/30 transition-all"
+                                    className="rounded-lg border border-slate-300 bg-slate-100 px-2.5 py-1 font-bold text-slate-700 hover:bg-slate-200 transition-all"
                                   >
                                     Editar
                                   </button>
@@ -16147,28 +16163,28 @@ const custoDetalheTitulo = custoDetalheItem
                           })}
                         </div>
                       ) : (
-                        <div className="rounded-xl border border-slate-800/30 bg-slate-950/20 p-6 text-sm text-slate-500 text-center">
-                          <Wrench size={20} className="text-slate-600 mx-auto mb-2" />
+                        <div className="rounded-xl border border-pcp-line bg-slate-50 p-6 text-sm text-slate-500 text-center">
+                          <Wrench size={20} className="text-slate-500 mx-auto mb-2" />
                           Nenhuma OS atribuída a você
                         </div>
                       )}
                     </div>
                   </div>
                   {canViewEquipeStatus && (
-                    <div className="rounded-2xl border border-slate-800/50 bg-gradient-to-b from-slate-900/60 to-slate-900/30 p-6 shadow-md">
+                    <div className="rounded-2xl border border-pcp-line bg-gradient-to-b from-white to-slate-50 p-6 shadow-md">
                       <div className="mb-4 flex items-center justify-between">
                         <div className="flex items-center gap-2">
                           <div className="w-8 h-8 rounded-lg bg-cyan-500/10 border border-cyan-500/15 flex items-center justify-center">
-                            <Users size={14} className="text-cyan-400" />
+                            <Users size={14} className="text-cyan-600" />
                           </div>
-                          <h3 className="text-sm font-black text-slate-200 uppercase tracking-wider">Equipe</h3>
+                          <h3 className="text-sm font-black text-slate-800 uppercase tracking-wider">Equipe</h3>
                         </div>
                         <div className="flex items-center gap-3">
-                          <span className="flex items-center gap-1.5 text-[9px] font-bold text-amber-300">
+                          <span className="flex items-center gap-1.5 text-[9px] font-bold text-amber-700">
                             <span className="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
                             {manutencaoStatusEquipe.filter((item) => item.ocupado).length} ocupado(s)
                           </span>
-                          <span className="flex items-center gap-1.5 text-[9px] font-bold text-emerald-300">
+                          <span className="flex items-center gap-1.5 text-[9px] font-bold text-emerald-700">
                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
                             {manutencaoStatusEquipe.filter((item) => !item.ocupado).length} disponível(is)
                           </span>
@@ -16179,15 +16195,15 @@ const custoDetalheTitulo = custoDetalheItem
                           <div key={item.nome} className={`rounded-xl border p-3 transition-all duration-200 hover:scale-[1.01] ${item.ocupado ? 'border-amber-500/15 bg-amber-500/[0.03]' : 'border-emerald-500/15 bg-emerald-500/[0.03]'}`}>
                             <div className="flex items-center justify-between gap-3">
                               <div className="flex items-center gap-2.5 min-w-0">
-                                <div className={`w-8 h-8 rounded-lg flex items-center justify-center text-[10px] font-black shrink-0 ${item.ocupado ? 'bg-amber-500/15 text-amber-300' : 'bg-emerald-500/15 text-emerald-300'}`}>
+                                <div className={`w-8 h-8 rounded-lg flex items-center justify-center text-[10px] font-black shrink-0 ${item.ocupado ? 'bg-amber-500/15 text-amber-700' : 'bg-emerald-500/15 text-emerald-700'}`}>
                                   {item.nome.substring(0, 2).toUpperCase()}
                                 </div>
                                 <div className="min-w-0">
-                                  <p className="text-xs font-bold text-slate-100 truncate">{item.nome}</p>
+                                  <p className="text-xs font-bold text-slate-900 truncate">{item.nome}</p>
                                   <p className="text-[10px] text-slate-500">{item.setor}</p>
                                 </div>
                               </div>
-                              <span className={`text-[9px] font-bold px-2 py-0.5 rounded-md shrink-0 ${item.ocupado ? 'border border-amber-400/20 bg-amber-500/[0.08] text-amber-300' : 'border border-emerald-400/20 bg-emerald-500/[0.08] text-emerald-300'}`}>
+                              <span className={`text-[9px] font-bold px-2 py-0.5 rounded-md shrink-0 ${item.ocupado ? 'border border-amber-400/20 bg-amber-500/[0.08] text-amber-700' : 'border border-emerald-400/20 bg-emerald-500/[0.08] text-emerald-700'}`}>
                                 {item.ocupado ? 'Ocupado' : 'Disponível'}
                               </span>
                             </div>
@@ -16211,20 +16227,20 @@ const custoDetalheTitulo = custoDetalheItem
                     <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
                       <div className="flex items-center gap-3">
                         <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#1f3f7a]/25 to-[#1f3f7a]/10 border border-[#1f3f7a]/25 flex items-center justify-center">
-                          <BarChart3 size={18} className="text-[#8fb2e8]" />
+                          <BarChart3 size={18} className="text-[#1f3f7a]" />
                         </div>
                         <div>
-                          <h3 className="text-sm font-black text-slate-100 uppercase tracking-wider">Relatórios de Manutenção</h3>
+                          <h3 className="text-sm font-black text-slate-900 uppercase tracking-wider">Relatórios de Manutenção</h3>
                           <p className="text-[10px] text-slate-500 mt-0.5">{relatorioResumoGeral.total} ordens no período selecionado</p>
                         </div>
                       </div>
-                      <div className="flex items-center gap-2 bg-slate-900/60 border border-slate-800/60 rounded-xl px-4 py-2.5">
+                      <div className="flex items-center gap-2 bg-white border border-pcp-line rounded-xl px-4 py-2.5">
                         <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mr-1">Período:</span>
-                        <input type="date" value={relatorioInicio} onChange={(e) => setRelatorioInicio(e.target.value)} className="bg-slate-800/60 border border-slate-700/40 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:border-amber-500/50 focus:outline-none" />
-                        <span className="text-slate-600 text-xs">até</span>
-                        <input type="date" value={relatorioFim} onChange={(e) => setRelatorioFim(e.target.value)} className="bg-slate-800/60 border border-slate-700/40 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:border-amber-500/50 focus:outline-none" />
+                        <input type="date" value={relatorioInicio} onChange={(e) => setRelatorioInicio(e.target.value)} className="bg-slate-100 border border-slate-300 rounded-lg px-3 py-1.5 text-xs text-slate-800 focus:border-amber-500/50 focus:outline-none" />
+                        <span className="text-slate-500 text-xs">até</span>
+                        <input type="date" value={relatorioFim} onChange={(e) => setRelatorioFim(e.target.value)} className="bg-slate-100 border border-slate-300 rounded-lg px-3 py-1.5 text-xs text-slate-800 focus:border-amber-500/50 focus:outline-none" />
                         {(relatorioInicio || relatorioFim) && (
-                          <button onClick={() => { setRelatorioInicio(''); setRelatorioFim(''); }} className="text-[10px] text-[#8fb2e8] hover:text-white font-bold ml-1">Limpar</button>
+                          <button onClick={() => { setRelatorioInicio(''); setRelatorioFim(''); }} className="text-[10px] text-[#1f3f7a] hover:text-slate-900 font-bold ml-1">Limpar</button>
                         )}
                       </div>
                     </div>
@@ -16232,12 +16248,12 @@ const custoDetalheTitulo = custoDetalheItem
                     {/* KPIs */}
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
                       {[
-                        { label: 'Total OS', value: relatorioResumoGeral.total, icon: ClipboardList, accent: 'from-slate-500/20 to-slate-600/10', border: 'border-slate-700/40', tone: 'text-white' },
-                        { label: 'Abertas', value: relatorioResumoGeral.abertas, icon: Unlock, accent: 'from-amber-500/15 to-amber-600/5', border: 'border-amber-500/25', tone: 'text-amber-300' },
-                        { label: 'Em andamento', value: relatorioResumoGeral.emAndamento, icon: Settings, accent: 'from-blue-500/15 to-blue-600/5', border: 'border-blue-500/25', tone: 'text-blue-300' },
-                        { label: 'Finalizadas', value: relatorioResumoGeral.finalizadas, icon: CheckCircle2, accent: 'from-emerald-500/15 to-emerald-600/5', border: 'border-emerald-500/25', tone: 'text-emerald-300' },
-                        { label: '% Resolvidas', value: `${relatorioResumoGeral.pctResolvidas}%`, icon: BarChart3, accent: 'from-cyan-500/15 to-cyan-600/5', border: 'border-cyan-500/25', tone: 'text-cyan-300' },
-                        { label: 'Tempo médio', value: relatorioResumoGeral.tempoMedioStr, icon: Timer, accent: 'from-purple-500/15 to-purple-600/5', border: 'border-purple-500/25', tone: 'text-purple-300' },
+                        { label: 'Total OS', value: relatorioResumoGeral.total, icon: ClipboardList, accent: 'from-slate-100 to-slate-50', border: 'border-slate-300', tone: 'text-slate-900' },
+                        { label: 'Abertas', value: relatorioResumoGeral.abertas, icon: Unlock, accent: 'from-amber-500/15 to-amber-600/5', border: 'border-amber-500/25', tone: 'text-amber-700' },
+                        { label: 'Em andamento', value: relatorioResumoGeral.emAndamento, icon: Settings, accent: 'from-blue-500/15 to-blue-600/5', border: 'border-blue-500/25', tone: 'text-blue-700' },
+                        { label: 'Finalizadas', value: relatorioResumoGeral.finalizadas, icon: CheckCircle2, accent: 'from-emerald-500/15 to-emerald-600/5', border: 'border-emerald-500/25', tone: 'text-emerald-700' },
+                        { label: '% Resolvidas', value: `${relatorioResumoGeral.pctResolvidas}%`, icon: BarChart3, accent: 'from-cyan-500/15 to-cyan-600/5', border: 'border-cyan-500/25', tone: 'text-cyan-700' },
+                        { label: 'Tempo médio', value: relatorioResumoGeral.tempoMedioStr, icon: Timer, accent: 'from-purple-500/15 to-purple-600/5', border: 'border-purple-500/25', tone: 'text-purple-700' },
                       ].map((kpi) => (
                         <div key={kpi.label} className={`rounded-xl border ${kpi.border} bg-gradient-to-br ${kpi.accent} p-4 hover:scale-[1.02] transition-transform`}>
                           <div className="flex items-center justify-between">
@@ -16252,8 +16268,8 @@ const custoDetalheTitulo = custoDetalheItem
                     {/* Gráficos: Status + Tipo + Prioridade */}
                     <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
                       {/* Status Donut */}
-                      <div className="rounded-2xl border border-slate-800/50 bg-gradient-to-b from-slate-900/60 to-slate-950/40 p-5">
-                        <h4 className="text-xs font-black uppercase tracking-wider text-slate-300 mb-1">Distribuição por Status</h4>
+                      <div className="rounded-2xl border border-pcp-line bg-gradient-to-b from-white to-slate-50 p-5">
+                        <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 mb-1">Distribuição por Status</h4>
                         <p className="text-[10px] text-slate-500 mb-3">{relatorioResumoGeral.total} ordens</p>
                         {relatorioStatusData.length > 0 ? (
                           <>
@@ -16269,18 +16285,18 @@ const custoDetalheTitulo = custoDetalheItem
                               {relatorioStatusData.map((d) => (
                                 <div key={d.name} className="flex items-center gap-1.5">
                                   <div className="w-2.5 h-2.5 rounded-full" style={{ background: d.color }} />
-                                  <span className="text-[10px] text-slate-400">{d.name}</span>
-                                  <span className="text-[10px] font-bold text-slate-200">{d.value}</span>
+                                  <span className="text-[10px] text-slate-500">{d.name}</span>
+                                  <span className="text-[10px] font-bold text-slate-800">{d.value}</span>
                                 </div>
                               ))}
                             </div>
                           </>
-                        ) : <p className="text-xs text-slate-600 text-center py-10">Sem dados</p>}
+                        ) : <p className="text-xs text-slate-500 text-center py-10">Sem dados</p>}
                       </div>
 
                       {/* Tipo Donut */}
-                      <div className="rounded-2xl border border-slate-800/50 bg-gradient-to-b from-slate-900/60 to-slate-950/40 p-5">
-                        <h4 className="text-xs font-black uppercase tracking-wider text-slate-300 mb-1">Distribuição por Tipo</h4>
+                      <div className="rounded-2xl border border-pcp-line bg-gradient-to-b from-white to-slate-50 p-5">
+                        <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 mb-1">Distribuição por Tipo</h4>
                         <p className="text-[10px] text-slate-500 mb-3">Corretiva vs Preventiva</p>
                         {relatorioPorTipo.length > 0 ? (
                           <>
@@ -16296,18 +16312,18 @@ const custoDetalheTitulo = custoDetalheItem
                               {relatorioPorTipo.map((d) => (
                                 <div key={d.name} className="flex items-center gap-1.5">
                                   <div className="w-2.5 h-2.5 rounded-full" style={{ background: d.color }} />
-                                  <span className="text-[10px] text-slate-400">{d.name}</span>
-                                  <span className="text-[10px] font-bold text-slate-200">{d.value}</span>
+                                  <span className="text-[10px] text-slate-500">{d.name}</span>
+                                  <span className="text-[10px] font-bold text-slate-800">{d.value}</span>
                                 </div>
                               ))}
                             </div>
                           </>
-                        ) : <p className="text-xs text-slate-600 text-center py-10">Sem dados</p>}
+                        ) : <p className="text-xs text-slate-500 text-center py-10">Sem dados</p>}
                       </div>
 
                       {/* Prioridade Donut */}
-                      <div className="rounded-2xl border border-slate-800/50 bg-gradient-to-b from-slate-900/60 to-slate-950/40 p-5">
-                        <h4 className="text-xs font-black uppercase tracking-wider text-slate-300 mb-1">Distribuição por Prioridade</h4>
+                      <div className="rounded-2xl border border-pcp-line bg-gradient-to-b from-white to-slate-50 p-5">
+                        <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 mb-1">Distribuição por Prioridade</h4>
                         <p className="text-[10px] text-slate-500 mb-3">Crítica / Alta / Média / Baixa</p>
                         {relatorioPorPrioridade.length > 0 ? (
                           <>
@@ -16323,20 +16339,20 @@ const custoDetalheTitulo = custoDetalheItem
                               {relatorioPorPrioridade.map((d) => (
                                 <div key={d.name} className="flex items-center gap-1.5">
                                   <div className="w-2.5 h-2.5 rounded-full" style={{ background: d.color }} />
-                                  <span className="text-[10px] text-slate-400">{d.name}</span>
-                                  <span className="text-[10px] font-bold text-slate-200">{d.value}</span>
+                                  <span className="text-[10px] text-slate-500">{d.name}</span>
+                                  <span className="text-[10px] font-bold text-slate-800">{d.value}</span>
                                 </div>
                               ))}
                             </div>
                           </>
-                        ) : <p className="text-xs text-slate-600 text-center py-10">Sem dados</p>}
+                        ) : <p className="text-xs text-slate-500 text-center py-10">Sem dados</p>}
                       </div>
                     </div>
 
                     {/* Evolução Mensal - BarChart */}
                     {relatorioPorMes.length > 0 && (
-                      <div className="rounded-2xl border border-slate-800/50 bg-gradient-to-b from-slate-900/60 to-slate-950/40 p-5">
-                        <h4 className="text-xs font-black uppercase tracking-wider text-slate-300 mb-1">Evolução Mensal</h4>
+                      <div className="rounded-2xl border border-pcp-line bg-gradient-to-b from-white to-slate-50 p-5">
+                        <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 mb-1">Evolução Mensal</h4>
                         <p className="text-[10px] text-slate-500 mb-4">Abertas vs Finalizadas por mês</p>
                         <ResponsiveContainer width="100%" height={280}>
                           <BarChart data={relatorioPorMes} barGap={4}>
@@ -16355,8 +16371,8 @@ const custoDetalheTitulo = custoDetalheItem
                     {/* Categoria Donut + Setor Table */}
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
                       {/* Categoria */}
-                      <div className="rounded-2xl border border-slate-800/50 bg-gradient-to-b from-slate-900/60 to-slate-950/40 p-5">
-                        <h4 className="text-xs font-black uppercase tracking-wider text-slate-300 mb-1">OS por Categoria</h4>
+                      <div className="rounded-2xl border border-pcp-line bg-gradient-to-b from-white to-slate-50 p-5">
+                        <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 mb-1">OS por Categoria</h4>
                         <p className="text-[10px] text-slate-500 mb-3">Distribuição das categorias de falha</p>
                         {relatorioPorCategoria.length > 0 ? (
                           <>
@@ -16372,23 +16388,23 @@ const custoDetalheTitulo = custoDetalheItem
                               {relatorioPorCategoria.map((d) => (
                                 <div key={d.name} className="flex items-center gap-1.5">
                                   <div className="w-2.5 h-2.5 rounded-full" style={{ background: d.color }} />
-                                  <span className="text-[10px] text-slate-400">{d.name}</span>
-                                  <span className="text-[10px] font-bold text-slate-200">{d.value}</span>
+                                  <span className="text-[10px] text-slate-500">{d.name}</span>
+                                  <span className="text-[10px] font-bold text-slate-800">{d.value}</span>
                                 </div>
                               ))}
                             </div>
                           </>
-                        ) : <p className="text-xs text-slate-600 text-center py-10">Sem dados</p>}
+                        ) : <p className="text-xs text-slate-500 text-center py-10">Sem dados</p>}
                       </div>
 
                       {/* Por setor - tabela */}
-                      <div className="rounded-2xl border border-slate-800/50 bg-gradient-to-b from-slate-900/60 to-slate-950/40 p-5">
-                        <h4 className="text-xs font-black uppercase tracking-wider text-slate-300 mb-1">OS por Setor</h4>
+                      <div className="rounded-2xl border border-pcp-line bg-gradient-to-b from-white to-slate-50 p-5">
+                        <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 mb-1">OS por Setor</h4>
                         <p className="text-[10px] text-slate-500 mb-3">Performance de cada setor</p>
                         <div className="overflow-x-auto">
                           <table className="w-full text-xs">
                             <thead>
-                              <tr className="border-b border-slate-800/60">
+                              <tr className="border-b border-pcp-line">
                                 <th className="text-left py-2.5 px-3 text-[10px] font-bold text-slate-500 uppercase tracking-wider">Setor</th>
                                 <th className="text-right py-2.5 px-3 text-[10px] font-bold text-slate-500 uppercase tracking-wider">Total</th>
                                 <th className="text-right py-2.5 px-3 text-[10px] font-bold text-slate-500 uppercase tracking-wider">Abertas</th>
@@ -16401,12 +16417,12 @@ const custoDetalheTitulo = custoDetalheItem
                                 const tm = s.tempoCount > 0 ? Math.round(s.tempoTotal / s.tempoCount / 3600000) : 0;
                                 const tmStr = tm === 0 ? '-' : tm < 24 ? `${tm}h` : `${Math.round(tm / 24)}d`;
                                 return (
-                                  <tr key={s.setor} className="border-b border-slate-800/20 hover:bg-slate-800/20 transition-colors">
-                                    <td className="py-2 px-3 font-bold text-slate-200">{s.setor}</td>
-                                    <td className="text-right py-2 px-3 text-slate-100 font-black">{s.total}</td>
-                                    <td className="text-right py-2 px-3 text-amber-300 font-bold">{s.abertas}</td>
-                                    <td className="text-right py-2 px-3 text-emerald-300 font-bold">{s.finalizadas}</td>
-                                    <td className="text-right py-2 px-3 text-purple-300 font-bold">{tmStr}</td>
+                                  <tr key={s.setor} className="border-b border-pcp-line hover:bg-slate-100 transition-colors">
+                                    <td className="py-2 px-3 font-bold text-slate-800">{s.setor}</td>
+                                    <td className="text-right py-2 px-3 text-slate-900 font-black">{s.total}</td>
+                                    <td className="text-right py-2 px-3 text-amber-700 font-bold">{s.abertas}</td>
+                                    <td className="text-right py-2 px-3 text-emerald-700 font-bold">{s.finalizadas}</td>
+                                    <td className="text-right py-2 px-3 text-purple-700 font-bold">{tmStr}</td>
                                   </tr>
                                 );
                               })}
@@ -16419,13 +16435,13 @@ const custoDetalheTitulo = custoDetalheItem
                     {/* Top Ativos + Responsáveis */}
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
                       {/* Top 15 ativos */}
-                      <div className="rounded-2xl border border-slate-800/50 bg-gradient-to-b from-slate-900/60 to-slate-950/40 p-5">
-                        <h4 className="text-xs font-black uppercase tracking-wider text-slate-300 mb-1">Top 15 Ativos com mais OS</h4>
+                      <div className="rounded-2xl border border-pcp-line bg-gradient-to-b from-white to-slate-50 p-5">
+                        <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 mb-1">Top 15 Ativos com mais OS</h4>
                         <p className="text-[10px] text-slate-500 mb-3">Equipamentos que mais demandam manutenção</p>
                         <div className="overflow-x-auto max-h-[350px] overflow-y-auto">
                           <table className="w-full text-xs">
-                            <thead className="sticky top-0 bg-slate-900">
-                              <tr className="border-b border-slate-800/60">
+                            <thead className="sticky top-0 bg-white">
+                              <tr className="border-b border-pcp-line">
                                 <th className="text-left py-2.5 px-3 text-[10px] font-bold text-slate-500 uppercase tracking-wider">#</th>
                                 <th className="text-left py-2.5 px-3 text-[10px] font-bold text-slate-500 uppercase tracking-wider">Ativo</th>
                                 <th className="text-right py-2.5 px-3 text-[10px] font-bold text-slate-500 uppercase tracking-wider">Total</th>
@@ -16435,12 +16451,12 @@ const custoDetalheTitulo = custoDetalheItem
                             </thead>
                             <tbody>
                               {relatorioTopAtivos.map((item, idx) => (
-                                <tr key={item.ativo} className="border-b border-slate-800/20 hover:bg-slate-800/20 transition-colors">
-                                  <td className="py-2 px-3 text-slate-600 font-bold">{idx + 1}</td>
-                                  <td className="py-2 px-3 font-bold text-slate-200 truncate max-w-[200px]">{item.ativo}</td>
-                                  <td className="text-right py-2 px-3 text-slate-100 font-black">{item.total}</td>
-                                  <td className="text-right py-2 px-3 text-amber-300 font-bold">{item.abertas}</td>
-                                  <td className="text-right py-2 px-3 text-emerald-300 font-bold">{item.finalizadas}</td>
+                                <tr key={item.ativo} className="border-b border-pcp-line hover:bg-slate-100 transition-colors">
+                                  <td className="py-2 px-3 text-slate-500 font-bold">{idx + 1}</td>
+                                  <td className="py-2 px-3 font-bold text-slate-800 truncate max-w-[200px]">{item.ativo}</td>
+                                  <td className="text-right py-2 px-3 text-slate-900 font-black">{item.total}</td>
+                                  <td className="text-right py-2 px-3 text-amber-700 font-bold">{item.abertas}</td>
+                                  <td className="text-right py-2 px-3 text-emerald-700 font-bold">{item.finalizadas}</td>
                                 </tr>
                               ))}
                             </tbody>
@@ -16449,13 +16465,13 @@ const custoDetalheTitulo = custoDetalheItem
                       </div>
 
                       {/* Responsáveis */}
-                      <div className="rounded-2xl border border-slate-800/50 bg-gradient-to-b from-slate-900/60 to-slate-950/40 p-5">
-                        <h4 className="text-xs font-black uppercase tracking-wider text-slate-300 mb-1">Performance por Responsável</h4>
+                      <div className="rounded-2xl border border-pcp-line bg-gradient-to-b from-white to-slate-50 p-5">
+                        <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 mb-1">Performance por Responsável</h4>
                         <p className="text-[10px] text-slate-500 mb-3">Ranking de resolução</p>
                         <div className="overflow-x-auto max-h-[350px] overflow-y-auto">
                           <table className="w-full text-xs">
-                            <thead className="sticky top-0 bg-slate-900">
-                              <tr className="border-b border-slate-800/60">
+                            <thead className="sticky top-0 bg-white">
+                              <tr className="border-b border-pcp-line">
                                 <th className="text-left py-2.5 px-3 text-[10px] font-bold text-slate-500 uppercase tracking-wider">Responsável</th>
                                 <th className="text-right py-2.5 px-3 text-[10px] font-bold text-slate-500 uppercase tracking-wider">Total</th>
                                 <th className="text-right py-2.5 px-3 text-[10px] font-bold text-slate-500 uppercase tracking-wider">Fin.</th>
@@ -16470,14 +16486,14 @@ const custoDetalheTitulo = custoDetalheItem
                                 const tmStr = tm === 0 ? '-' : tm < 24 ? `${tm}h` : `${Math.round(tm / 24)}d`;
                                 const pctR = item.total > 0 ? Math.round((item.finalizadas / item.total) * 100) : 0;
                                 return (
-                                  <tr key={item.responsavel} className="border-b border-slate-800/20 hover:bg-slate-800/20 transition-colors">
-                                    <td className="py-2 px-3 font-bold text-slate-200">{item.responsavel}</td>
-                                    <td className="text-right py-2 px-3 text-slate-100 font-black">{item.total}</td>
-                                    <td className="text-right py-2 px-3 text-emerald-300 font-bold">{item.finalizadas}</td>
-                                    <td className="text-right py-2 px-3 text-blue-300 font-bold">{item.emAndamento}</td>
-                                    <td className="text-right py-2 px-3 text-purple-300 font-bold">{tmStr}</td>
+                                  <tr key={item.responsavel} className="border-b border-pcp-line hover:bg-slate-100 transition-colors">
+                                    <td className="py-2 px-3 font-bold text-slate-800">{item.responsavel}</td>
+                                    <td className="text-right py-2 px-3 text-slate-900 font-black">{item.total}</td>
+                                    <td className="text-right py-2 px-3 text-emerald-700 font-bold">{item.finalizadas}</td>
+                                    <td className="text-right py-2 px-3 text-blue-700 font-bold">{item.emAndamento}</td>
+                                    <td className="text-right py-2 px-3 text-purple-700 font-bold">{tmStr}</td>
                                     <td className="text-right py-2 px-3">
-                                      <span className={`font-black ${pctR >= 70 ? 'text-emerald-300' : pctR >= 40 ? 'text-amber-300' : 'text-rose-300'}`}>{pctR}%</span>
+                                      <span className={`font-black ${pctR >= 70 ? 'text-emerald-700' : pctR >= 40 ? 'text-amber-700' : 'text-rose-700'}`}>{pctR}%</span>
                                     </td>
                                   </tr>
                                 );
@@ -16489,8 +16505,8 @@ const custoDetalheTitulo = custoDetalheItem
                     </div>
 
                     {/* Tendência 7 dias */}
-                    <div className="rounded-2xl border border-slate-800/50 bg-gradient-to-b from-slate-900/60 to-slate-950/40 p-5">
-                      <h4 className="text-xs font-black uppercase tracking-wider text-slate-300 mb-1">Tendência — Últimos 7 dias</h4>
+                    <div className="rounded-2xl border border-pcp-line bg-gradient-to-b from-white to-slate-50 p-5">
+                      <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 mb-1">Tendência — Últimos 7 dias</h4>
                       <p className="text-[10px] text-slate-500 mb-4">Abertas vs Finalizadas por dia</p>
                       <ResponsiveContainer width="100%" height={200}>
                         <BarChart data={manutencaoTendencia7d} barGap={2}>
@@ -16509,25 +16525,25 @@ const custoDetalheTitulo = custoDetalheItem
 
                 {subAbaManutencao === 'logs' && (
                   <div className="space-y-5">
-                    <div className="rounded-2xl border border-slate-800/50 bg-gradient-to-b from-slate-900/60 to-slate-900/30 p-6 shadow-md">
+                    <div className="rounded-2xl border border-pcp-line bg-gradient-to-b from-white to-slate-50 p-6 shadow-md">
                       <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
                         <div>
-                          <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-[#8fb2e8]/70">Painel de logs</p>
-                          <h3 className="mt-1 text-lg font-black text-white">Rastreamento das ações da manutenção</h3>
-                          <p className="mt-1 text-xs text-slate-400">
+                          <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-[#1f3f7a]/70">Painel de logs</p>
+                          <h3 className="mt-1 text-lg font-black text-slate-900">Rastreamento das ações da manutenção</h3>
+                          <p className="mt-1 text-xs text-slate-500">
                             Mostra abertura, visualização, alteração de status, reabertura com contestação e ajustes de nome.
                           </p>
                         </div>
-                        <div className="rounded-xl border border-slate-700/50 bg-slate-900/40 px-4 py-3 text-xs text-slate-300">
-                          Últimos <span className="font-black text-white">{manutencaoLogs.length}</span> eventos
+                        <div className="rounded-xl border border-slate-300 bg-slate-50 px-4 py-3 text-xs text-slate-700">
+                          Últimos <span className="font-black text-slate-900">{manutencaoLogs.length}</span> eventos
                         </div>
                       </div>
                     </div>
 
-                    <div className="rounded-2xl border border-slate-800/50 bg-gradient-to-b from-slate-900/60 to-slate-900/30 shadow-md overflow-hidden">
-                      <div className="border-b border-slate-800/40 bg-slate-900/30 px-5 py-4 flex items-center justify-between gap-3">
+                    <div className="rounded-2xl border border-pcp-line bg-gradient-to-b from-white to-slate-50 shadow-md overflow-hidden">
+                      <div className="border-b border-pcp-line bg-slate-50 px-5 py-4 flex items-center justify-between gap-3">
                         <div>
-                          <h4 className="text-sm font-black uppercase tracking-wider text-slate-200">Linha do tempo</h4>
+                          <h4 className="text-sm font-black uppercase tracking-wider text-slate-800">Linha do tempo</h4>
                           <p className="text-[10px] text-slate-500 mt-0.5">Auditoria em tempo real do que cada usuário fez</p>
                         </div>
                         {manutencaoLogsLoading ? (
@@ -16538,11 +16554,11 @@ const custoDetalheTitulo = custoDetalheItem
                       {manutencaoLogsLoading ? (
                         <div className="px-5 py-12 text-center text-sm text-slate-500">Carregando logs...</div>
                       ) : manutencaoLogsError ? (
-                        <div className="px-5 py-12 text-center text-sm text-rose-300">{manutencaoLogsError}</div>
+                        <div className="px-5 py-12 text-center text-sm text-rose-700">{manutencaoLogsError}</div>
                       ) : manutencaoLogs.length ? (
-                        <div className="divide-y divide-slate-800/30">
+                        <div className="divide-y divide-slate-200">
                           {manutencaoLogs.map((log) => (
-                            <div key={log.id} className="px-5 py-4 hover:bg-slate-800/20 transition-colors">
+                            <div key={log.id} className="px-5 py-4 hover:bg-slate-100 transition-colors">
                               <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
                                 <div className="min-w-0 space-y-2">
                                   <div className="flex flex-wrap items-center gap-2">
@@ -16550,7 +16566,7 @@ const custoDetalheTitulo = custoDetalheItem
                                       {getLogAcaoLabel(log.acao)}
                                     </span>
                                     {log.ordemId ? (
-                                      <span className="text-[10px] font-bold text-slate-400">{log.ordemId}</span>
+                                      <span className="text-[10px] font-bold text-slate-500">{log.ordemId}</span>
                                     ) : null}
                                     {log.statusNovo ? (
                                       <span className="text-[10px] text-slate-500">
@@ -16561,28 +16577,28 @@ const custoDetalheTitulo = custoDetalheItem
                                   </div>
 
                                   <div>
-                                    <p className="text-sm font-bold text-white">
+                                    <p className="text-sm font-bold text-slate-900">
                                       {log.usuario?.nome || log.usuario?.email || 'Usuario'}
                                     </p>
-                                    <p className="text-xs text-slate-400">
+                                    <p className="text-xs text-slate-500">
                                       {log.ativo || 'Sem ativo'}{log.setor ? ` · ${log.setor}` : ''}
                                     </p>
                                   </div>
 
-                                  <p className="text-sm text-slate-300 leading-6 break-words">
+                                  <p className="text-sm text-slate-700 leading-6 break-words">
                                     {log.descricao || 'Acao registrada no painel de manutencao.'}
                                   </p>
 
                                   {log.contestacao?.motivo ? (
-                                    <div className="rounded-xl border border-rose-400/20 bg-rose-500/10 px-3 py-2 text-xs text-rose-100">
-                                      <span className="font-bold uppercase tracking-wider text-rose-300">Contestacao</span>
+                                    <div className="rounded-xl border border-rose-400/20 bg-rose-500/10 px-3 py-2 text-xs text-rose-700">
+                                      <span className="font-bold uppercase tracking-wider text-rose-700">Contestacao</span>
                                       <div className="mt-1">{log.contestacao.motivo}</div>
                                     </div>
                                   ) : null}
                                 </div>
 
                                 <div className="shrink-0 text-right">
-                                  <p className="text-xs font-semibold text-slate-300">
+                                  <p className="text-xs font-semibold text-slate-700">
                                     {formatDateTimeRelatorio(log.createdAt)}
                                   </p>
                                   <p className="mt-1 text-[10px] text-slate-500">
@@ -16603,22 +16619,22 @@ const custoDetalheTitulo = custoDetalheItem
                 )}
 
                 {manutencaoDetalheModal && (
-                  <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 px-4 py-6">
-                    <div className="w-full max-w-5xl max-h-[92vh] overflow-hidden rounded-2xl border border-slate-800 bg-slate-950 text-slate-100 shadow-2xl">
-                      <div className="flex items-center justify-between border-b border-slate-800 px-6 py-4">
+                  <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f1a33]/45 px-4 py-6">
+                    <div className="w-full max-w-5xl max-h-[92vh] overflow-hidden rounded-2xl border border-pcp-line bg-white text-slate-900 shadow-2xl">
+                      <div className="flex items-center justify-between border-b border-pcp-line px-6 py-4">
                         <div>
-                          <p className="text-[10px] font-bold uppercase tracking-[0.28em] text-[#8fb2e8]">Detalhes da OS</p>
-                          <h3 className="mt-1 text-lg font-black text-white">
+                          <p className="text-[10px] font-bold uppercase tracking-[0.28em] text-[#1f3f7a]">Detalhes da OS</p>
+                          <h3 className="mt-1 text-lg font-black text-slate-900">
                             {manutencaoDetalheModal.ativo || manutencaoDetalheModal.id}
                           </h3>
-                          <p className="text-xs text-slate-400">
+                          <p className="text-xs text-slate-500">
                             {manutencaoDetalheModal.id} · {manutencaoDetalheModal.status || '-'} · {manutencaoDetalheModal.statusMaquina || '-'}
                           </p>
                         </div>
                         <button
                           type="button"
                           onClick={() => setManutencaoDetalheModal(null)}
-                          className="rounded-lg border border-slate-700 px-3 py-2 text-xs font-bold text-slate-300 hover:border-slate-500 hover:text-white"
+                          className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700 hover:border-slate-400 hover:text-slate-900"
                         >
                           Fechar
                         </button>
@@ -16654,39 +16670,39 @@ const custoDetalheTitulo = custoDetalheItem
                               ['Reaberta em', formatDateTimeRelatorio(manutencaoDetalheModal.reabertaEm)],
                               ['Reaberta por', manutencaoDetalheModal.reabertaPor?.nome || manutencaoDetalheModal.reabertaPor?.email],
                             ].map(([label, value]) => (
-                              <div key={label} className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
+                              <div key={label} className="rounded-xl border border-pcp-line bg-white p-3">
                                 <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-500">{label}</p>
-                                <p className="mt-2 text-sm font-semibold text-slate-100 break-words">{value || '-'}</p>
+                                <p className="mt-2 text-sm font-semibold text-slate-900 break-words">{value || '-'}</p>
                               </div>
                             ))}
                           </div>
 
-                          <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4">
+                          <div className="rounded-xl border border-pcp-line bg-white p-4">
                             <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-500">Descricao</p>
-                            <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-200">
+                            <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-800">
                               {manutencaoDetalheModal.descricao || 'Sem descricao informada.'}
                             </p>
                           </div>
                         </div>
 
-                        <div className="border-t border-slate-800 px-6 py-5 lg:border-l lg:border-t-0">
+                        <div className="border-t border-pcp-line px-6 py-5 lg:border-l lg:border-t-0">
                           {manutencaoDetalheModal.ultimaContestacao?.motivo ? (
                             <div className="mb-4 rounded-xl border border-rose-400/20 bg-rose-500/10 p-4">
-                              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-rose-300">Contestacao registrada</p>
+                              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-rose-700">Contestacao registrada</p>
                               <p className="mt-2 text-sm text-rose-50 leading-6">
                                 {manutencaoDetalheModal.ultimaContestacao.motivo}
                               </p>
-                              <p className="mt-2 text-[11px] text-rose-200/70">
+                              <p className="mt-2 text-[11px] text-rose-700/70">
                                 {manutencaoDetalheModal.ultimaContestacao.reabertaPor?.nome || manutencaoDetalheModal.ultimaContestacao.reabertaPor?.email || 'Usuario'} · {formatDateTimeRelatorio(manutencaoDetalheModal.ultimaContestacao.reabertaEm)}
                               </p>
                             </div>
                           ) : null}
 
-                          <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4">
+                          <div className="rounded-xl border border-pcp-line bg-white p-4">
                             <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-500">Foto anexada</p>
                             {manutencaoDetalheModal.fotoUrl ? (
                               <div className="mt-4 space-y-3">
-                                <div className="overflow-hidden rounded-xl border border-slate-800 bg-slate-950">
+                                <div className="overflow-hidden rounded-xl border border-pcp-line bg-white">
                                   <img
                                     src={manutencaoDetalheModal.fotoUrl}
                                     alt={`Foto da OS ${manutencaoDetalheModal.id}`}
@@ -16697,7 +16713,7 @@ const custoDetalheTitulo = custoDetalheItem
                                   href={manutencaoDetalheModal.fotoUrl}
                                   target="_blank"
                                   rel="noreferrer"
-                                  className="inline-flex rounded-lg border border-blue-500/30 bg-blue-500/10 px-3 py-2 text-xs font-bold text-blue-200 hover:bg-blue-500/15"
+                                  className="inline-flex rounded-lg border border-blue-500/30 bg-blue-500/10 px-3 py-2 text-xs font-bold text-blue-700 hover:bg-pcp-navy-hover/15"
                                 >
                                   Abrir foto em tamanho real
                                 </a>
@@ -16707,22 +16723,22 @@ const custoDetalheTitulo = custoDetalheItem
                             )}
                           </div>
 
-                          <div className="mt-4 rounded-xl border border-slate-800 bg-slate-900/60 p-4">
+                          <div className="mt-4 rounded-xl border border-pcp-line bg-white p-4">
                             <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-500">Últimos logs desta OS</p>
                             <div className="mt-3 space-y-3">
                               {manutencaoLogs
                                 .filter((log) => log.ordemId === manutencaoDetalheModal.id)
                                 .slice(0, 6)
                                 .map((log) => (
-                                  <div key={log.id} className="rounded-lg border border-slate-800 bg-slate-950/50 p-3">
+                                  <div key={log.id} className="rounded-lg border border-pcp-line bg-slate-50 p-3">
                                     <div className="flex items-center justify-between gap-2">
                                       <span className={`rounded-md border px-2 py-1 text-[10px] font-bold ${getLogAcaoTone(log.acao)}`}>
                                         {getLogAcaoLabel(log.acao)}
                                       </span>
                                       <span className="text-[10px] text-slate-500">{formatDateTimeRelatorio(log.createdAt)}</span>
                                     </div>
-                                    <p className="mt-2 text-xs font-semibold text-slate-200">{log.usuario?.nome || log.usuario?.email || 'Usuario'}</p>
-                                    <p className="mt-1 text-xs text-slate-400">{log.descricao || 'Sem descricao adicional.'}</p>
+                                    <p className="mt-2 text-xs font-semibold text-slate-800">{log.usuario?.nome || log.usuario?.email || 'Usuario'}</p>
+                                    <p className="mt-1 text-xs text-slate-500">{log.descricao || 'Sem descricao adicional.'}</p>
                                   </div>
                                 ))}
                               {!manutencaoLogs.filter((log) => log.ordemId === manutencaoDetalheModal.id).length ? (
@@ -16737,12 +16753,12 @@ const custoDetalheTitulo = custoDetalheItem
                 )}
 
                 {statusMaquinaPromptOpen && (
-                  <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 px-4 py-6">
-                    <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-950 text-slate-100 shadow-2xl">
-                      <div className="border-b border-slate-800 px-6 py-5">
-                        <p className="text-[10px] font-bold uppercase tracking-[0.28em] text-[#8fb2e8]">Nova OS</p>
-                        <h3 className="mt-2 text-lg font-black text-white">Qual o status da maquina?</h3>
-                        <p className="mt-1 text-xs text-slate-400">
+                  <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f1a33]/45 px-4 py-6">
+                    <div className="w-full max-w-md rounded-2xl border border-pcp-line bg-white text-slate-900 shadow-2xl">
+                      <div className="border-b border-pcp-line px-6 py-5">
+                        <p className="text-[10px] font-bold uppercase tracking-[0.28em] text-[#1f3f7a]">Nova OS</p>
+                        <h3 className="mt-2 text-lg font-black text-slate-900">Qual o status da maquina?</h3>
+                        <p className="mt-1 text-xs text-slate-500">
                           Selecione antes de abrir a ordem para preencher esse campo automaticamente.
                         </p>
                       </div>
@@ -16750,33 +16766,33 @@ const custoDetalheTitulo = custoDetalheItem
                         <button
                           type="button"
                           onClick={() => handleSelecionarStatusMaquinaNovaOs('Parada')}
-                          className="flex w-full items-center justify-between rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-left text-sm font-bold text-rose-100 transition hover:border-rose-400/50 hover:bg-rose-500/15"
+                          className="flex w-full items-center justify-between rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-left text-sm font-bold text-rose-700 transition hover:border-rose-400/50 hover:bg-rose-500/15"
                         >
                           <span>Parada</span>
-                          <span className="text-[10px] uppercase tracking-[0.18em] text-rose-200/80">Critico</span>
+                          <span className="text-[10px] uppercase tracking-[0.18em] text-rose-700/80">Critico</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => handleSelecionarStatusMaquinaNovaOs('Rodando')}
-                          className="flex w-full items-center justify-between rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-left text-sm font-bold text-emerald-100 transition hover:border-emerald-400/50 hover:bg-emerald-500/15"
+                          className="flex w-full items-center justify-between rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-left text-sm font-bold text-emerald-700 transition hover:border-emerald-400/50 hover:bg-emerald-500/15"
                         >
                           <span>Rodando</span>
-                          <span className="text-[10px] uppercase tracking-[0.18em] text-emerald-200/80">Operando</span>
+                          <span className="text-[10px] uppercase tracking-[0.18em] text-emerald-700/80">Operando</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => handleSelecionarStatusMaquinaNovaOs('Em manutencao')}
-                          className="flex w-full items-center justify-between rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-left text-sm font-bold text-amber-100 transition hover:border-amber-400/50 hover:bg-amber-500/15"
+                          className="flex w-full items-center justify-between rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-left text-sm font-bold text-amber-700 transition hover:border-amber-400/50 hover:bg-amber-500/15"
                         >
                           <span>Em manutencao</span>
-                          <span className="text-[10px] uppercase tracking-[0.18em] text-amber-200/80">Equipe atuando</span>
+                          <span className="text-[10px] uppercase tracking-[0.18em] text-amber-700/80">Equipe atuando</span>
                         </button>
                       </div>
-                      <div className="border-t border-slate-800 px-6 py-4">
+                      <div className="border-t border-pcp-line px-6 py-4">
                         <button
                           type="button"
                           onClick={() => setStatusMaquinaPromptOpen(false)}
-                          className="w-full rounded-lg border border-slate-700 px-4 py-2 text-xs font-bold text-slate-300 hover:border-slate-500 hover:text-white"
+                          className="w-full rounded-lg border border-slate-300 px-4 py-2 text-xs font-bold text-slate-700 hover:border-slate-400 hover:text-slate-900"
                         >
                           Cancelar
                         </button>
@@ -16786,23 +16802,23 @@ const custoDetalheTitulo = custoDetalheItem
                 )}
 
                 {manutencaoModalOpen && (
-                  <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/80 px-4 py-6">
-                    <div data-tour="nova-os-container" className="w-full max-w-3xl max-h-[90vh] overflow-hidden rounded-2xl bg-slate-950 text-slate-100 shadow-2xl border border-slate-800">
-                      <div className="flex items-center justify-between border-b border-slate-800 px-6 py-4">
+                  <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f1a33]/45 px-4 py-6">
+                    <div data-tour="nova-os-container" className="w-full max-w-3xl max-h-[90vh] overflow-hidden rounded-2xl bg-white text-slate-900 shadow-2xl border border-pcp-line">
+                      <div className="flex items-center justify-between border-b border-pcp-line px-6 py-4">
                         <div>
-                          <h3 className="text-lg font-black text-white">
+                          <h3 className="text-lg font-black text-slate-900">
                             {manutencaoEditId ? 'Editar Ordem de Servico' : 'Nova Ordem de Servico'}
                           </h3>
-                          <p className="text-xs text-slate-400">
+                          <p className="text-xs text-slate-500">
                             {manutencaoEditId ? 'Atualize os dados da OS.' : 'Registro rapido de OS.'}
                           </p>
                         </div>
-                        <button onClick={() => setManutencaoModalOpen(false)} className="text-slate-500 hover:text-slate-200">Fechar</button>
+                        <button onClick={() => setManutencaoModalOpen(false)} className="text-slate-500 hover:text-slate-900">Fechar</button>
                       </div>
                       <form data-tour="nova-os-scroll" onSubmit={handleNovaOsSubmit} autoComplete="off" className="max-h-[calc(90vh-120px)] overflow-y-auto space-y-4 px-6 py-5">
                         {!manutencaoEditId && (
                           <div>
-                            <label className="text-xs font-bold text-slate-400">Filtrar por Setor</label>
+                            <label className="text-xs font-bold text-slate-500">Filtrar por Setor</label>
                             <div className="mt-2 flex flex-wrap gap-2">
                               {['Todos', ...Array.from(new Set(listaMaquinas.map((m) => m.setor).filter(Boolean))).sort()].map((s) => (
                                 <button
@@ -16814,8 +16830,8 @@ const custoDetalheTitulo = custoDetalheItem
                                   }}
                                   className={`rounded-full px-3 py-1 text-xs font-bold transition-all ${
                                     novaOsFiltroSetor === s
-                                      ? 'bg-blue-600 text-white shadow'
-                                      : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                                      ? 'bg-pcp-navy text-white shadow'
+                                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                                   }`}
                                 >
                                   {s}
@@ -16826,12 +16842,12 @@ const custoDetalheTitulo = custoDetalheItem
                         )}
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                           <div>
-                            <label className="text-xs font-bold text-slate-400">Ativo</label>
+                            <label className="text-xs font-bold text-slate-500">Ativo</label>
                             <div className="md:hidden">
                               <input
                                 value={filtroAtivoMobile}
                                 onChange={(e) => setFiltroAtivoMobile(e.target.value)}
-                                className="mt-1 w-full rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
+                                className="mt-1 w-full rounded-lg border border-pcp-line bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none"
                                 placeholder="Pesquisar ativo"
                               />
                             </div>
@@ -16840,7 +16856,7 @@ const custoDetalheTitulo = custoDetalheItem
                               value={novaOsForm.ativo}
                               onChange={handleNovaOsChange}
                               data-tour="nova-os-ativo"
-                              className="mt-1 w-full rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none md:hidden"
+                              className="mt-1 w-full rounded-lg border border-pcp-line bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none md:hidden"
                             >
                               <option value="">Selecione...</option>
                               {listaMaquinasMobile.map((item) => (
@@ -16856,7 +16872,7 @@ const custoDetalheTitulo = custoDetalheItem
                               onChange={handleNovaOsChange}
                               autoComplete="off"
                               data-tour="nova-os-ativo"
-                              className="mt-1 w-full rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none hidden md:block"
+                              className="mt-1 w-full rounded-lg border border-pcp-line bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none hidden md:block"
                               placeholder="Ex: Injetora 01"
                             />
                             <datalist id="manutencao-ativos">
@@ -16868,25 +16884,25 @@ const custoDetalheTitulo = custoDetalheItem
                             </datalist>
 </div>
                           <div>
-                            <label className="text-xs font-bold text-slate-400">Setor</label>
-                            <input name="setor" value={novaOsForm.setor} onChange={handleNovaOsChange} className="mt-1 w-full rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none" placeholder="Ex: Producao A" required />
+                            <label className="text-xs font-bold text-slate-500">Setor</label>
+                            <input name="setor" value={novaOsForm.setor} onChange={handleNovaOsChange} className="mt-1 w-full rounded-lg border border-pcp-line bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none" placeholder="Ex: Producao A" required />
                           </div>
                         </div>
                         <div>
-                          <label className="text-xs font-bold text-slate-400">Processo</label>
+                          <label className="text-xs font-bold text-slate-500">Processo</label>
                           <input
                             name="processo"
                             value={novaOsForm.processo}
                             onChange={handleNovaOsChange}
                             readOnly
-                            className="mt-1 w-full rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
+                            className="mt-1 w-full rounded-lg border border-pcp-line bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none"
                             placeholder="Processo da industria"
                           />
                         </div>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                           <div>
-                            <label className="text-xs font-bold text-slate-400">Prioridade</label>
-                            <select name="prioridade" value={novaOsForm.prioridade} onChange={handleNovaOsChange} data-tour="nova-os-prioridade" className="mt-1 w-full rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none">
+                            <label className="text-xs font-bold text-slate-500">Prioridade</label>
+                            <select name="prioridade" value={novaOsForm.prioridade} onChange={handleNovaOsChange} data-tour="nova-os-prioridade" className="mt-1 w-full rounded-lg border border-pcp-line bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none">
                               <option>Baixa</option>
                               <option>Media</option>
                               <option>Alta</option>
@@ -16894,8 +16910,8 @@ const custoDetalheTitulo = custoDetalheItem
                             </select>
                           </div>
                           <div>
-                            <label className="text-xs font-bold text-slate-400">Tipo</label>
-                            <select name="tipo" value={novaOsForm.tipo} onChange={handleNovaOsChange} className="mt-1 w-full rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none">
+                            <label className="text-xs font-bold text-slate-500">Tipo</label>
+                            <select name="tipo" value={novaOsForm.tipo} onChange={handleNovaOsChange} className="mt-1 w-full rounded-lg border border-pcp-line bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none">
                               <option>Corretiva</option>
                               <option>Preventiva</option>
                               <option>Inspecao</option>
@@ -16906,8 +16922,8 @@ const custoDetalheTitulo = custoDetalheItem
                         </div>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                           <div>
-                            <label className="text-xs font-bold text-slate-400">Categoria do problema</label>
-                            <select name="categoria" value={novaOsForm.categoria} onChange={handleNovaOsChange} className="mt-1 w-full rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none">
+                            <label className="text-xs font-bold text-slate-500">Categoria do problema</label>
+                            <select name="categoria" value={novaOsForm.categoria} onChange={handleNovaOsChange} className="mt-1 w-full rounded-lg border border-pcp-line bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none">
                               <option value="">Selecione</option>
                               <option>Eletrico</option>
                               <option>Mecanico</option>
@@ -16923,8 +16939,8 @@ const custoDetalheTitulo = custoDetalheItem
                             </select>
                           </div>
                           <div>
-                            <label className="text-xs font-bold text-slate-400">Impacto</label>
-                            <select name="impacto" value={novaOsForm.impacto} onChange={handleNovaOsChange} className="mt-1 w-full rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none">
+                            <label className="text-xs font-bold text-slate-500">Impacto</label>
+                            <select name="impacto" value={novaOsForm.impacto} onChange={handleNovaOsChange} className="mt-1 w-full rounded-lg border border-pcp-line bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none">
                               <option>Baixo</option>
                               <option>Medio</option>
                               <option>Alto</option>
@@ -16934,46 +16950,46 @@ const custoDetalheTitulo = custoDetalheItem
                         </div>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                           <div>
-                            <label className="text-xs font-bold text-slate-400">Componente/parte</label>
-                            <input name="componente" value={novaOsForm.componente} onChange={handleNovaOsChange} className="mt-1 w-full rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none" placeholder="Ex: Motor, redutor, sensor" />
+                            <label className="text-xs font-bold text-slate-500">Componente/parte</label>
+                            <input name="componente" value={novaOsForm.componente} onChange={handleNovaOsChange} className="mt-1 w-full rounded-lg border border-pcp-line bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none" placeholder="Ex: Motor, redutor, sensor" />
                           </div>
                           <div>
-                            <label className="text-xs font-bold text-slate-400">Sintoma</label>
-                            <input name="sintoma" value={novaOsForm.sintoma} onChange={handleNovaOsChange} className="mt-1 w-full rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none" placeholder="Ex: Barulho, travando, vazamento" />
-                          </div>
-                        </div>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                          <div>
-                            <label className="text-xs font-bold text-slate-400">Data/hora da falha</label>
-                            <input type="datetime-local" name="dataFalha" value={novaOsForm.dataFalha} onChange={handleNovaOsChange} className="mt-1 w-full rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none" />
-                          </div>
-                          <div>
-                            <label className="text-xs font-bold text-slate-400">Tempo estimado (hh:mm)</label>
-                            <input name="tempoEstimado" value={novaOsForm.tempoEstimado} onChange={handleNovaOsChange} className="mt-1 w-full rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none" placeholder="Ex: 02:00" />
+                            <label className="text-xs font-bold text-slate-500">Sintoma</label>
+                            <input name="sintoma" value={novaOsForm.sintoma} onChange={handleNovaOsChange} className="mt-1 w-full rounded-lg border border-pcp-line bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none" placeholder="Ex: Barulho, travando, vazamento" />
                           </div>
                         </div>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                           <div>
-                            <label className="text-xs font-bold text-slate-400">Solicitante</label>
-                            <input name="solicitante" value={novaOsForm.solicitante} onChange={handleNovaOsChange} className="mt-1 w-full rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none" placeholder="Nome/area" />
+                            <label className="text-xs font-bold text-slate-500">Data/hora da falha</label>
+                            <input type="datetime-local" name="dataFalha" value={novaOsForm.dataFalha} onChange={handleNovaOsChange} className="mt-1 w-full rounded-lg border border-pcp-line bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none" />
                           </div>
                           <div>
-                            <label className="text-xs font-bold text-slate-400">Custo estimado (R$)</label>
-                            <input name="custoEstimado" value={novaOsForm.custoEstimado} onChange={handleNovaOsChange} className="mt-1 w-full rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none" placeholder="Ex: 350,00" />
+                            <label className="text-xs font-bold text-slate-500">Tempo estimado (hh:mm)</label>
+                            <input name="tempoEstimado" value={novaOsForm.tempoEstimado} onChange={handleNovaOsChange} className="mt-1 w-full rounded-lg border border-pcp-line bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none" placeholder="Ex: 02:00" />
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                          <div>
+                            <label className="text-xs font-bold text-slate-500">Solicitante</label>
+                            <input name="solicitante" value={novaOsForm.solicitante} onChange={handleNovaOsChange} className="mt-1 w-full rounded-lg border border-pcp-line bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none" placeholder="Nome/area" />
+                          </div>
+                          <div>
+                            <label className="text-xs font-bold text-slate-500">Custo estimado (R$)</label>
+                            <input name="custoEstimado" value={novaOsForm.custoEstimado} onChange={handleNovaOsChange} className="mt-1 w-full rounded-lg border border-pcp-line bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none" placeholder="Ex: 350,00" />
                           </div>
                         </div>
                         <div>
-                          <label className="text-xs font-bold text-slate-400">Causa provavel</label>
-                          <input name="causaProvavel" value={novaOsForm.causaProvavel} onChange={handleNovaOsChange} className="mt-1 w-full rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none" placeholder="Ex: Desgaste, falta de lubrificacao" />
+                          <label className="text-xs font-bold text-slate-500">Causa provavel</label>
+                          <input name="causaProvavel" value={novaOsForm.causaProvavel} onChange={handleNovaOsChange} className="mt-1 w-full rounded-lg border border-pcp-line bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none" placeholder="Ex: Desgaste, falta de lubrificacao" />
                         </div>
                         <div>
-                          <label className="text-xs font-bold text-slate-400">Acao imediata</label>
-                          <input name="acaoImediata" value={novaOsForm.acaoImediata} onChange={handleNovaOsChange} className="mt-1 w-full rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none" placeholder="Ex: Isolar equipamento, ajuste rapido" />
+                          <label className="text-xs font-bold text-slate-500">Acao imediata</label>
+                          <input name="acaoImediata" value={novaOsForm.acaoImediata} onChange={handleNovaOsChange} className="mt-1 w-full rounded-lg border border-pcp-line bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none" placeholder="Ex: Isolar equipamento, ajuste rapido" />
                         </div>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                           <div>
-                            <label className="text-xs font-bold text-slate-400">Status da OS</label>
-                            <select name="status" value={novaOsForm.status} onChange={handleNovaOsChange} className="mt-1 w-full rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none">
+                            <label className="text-xs font-bold text-slate-500">Status da OS</label>
+                            <select name="status" value={novaOsForm.status} onChange={handleNovaOsChange} className="mt-1 w-full rounded-lg border border-pcp-line bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none">
                               <option>Aberta</option>
                               <option>Em andamento</option>
                               <option>Aguardando peca</option>
@@ -16983,8 +16999,8 @@ const custoDetalheTitulo = custoDetalheItem
                             </select>
                           </div>
                           <div>
-                            <label className="text-xs font-bold text-slate-400">Status da maquina</label>
-                            <select name="statusMaquina" value={novaOsForm.statusMaquina} onChange={handleNovaOsChange} className="mt-1 w-full rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none">
+                            <label className="text-xs font-bold text-slate-500">Status da maquina</label>
+                            <select name="statusMaquina" value={novaOsForm.statusMaquina} onChange={handleNovaOsChange} className="mt-1 w-full rounded-lg border border-pcp-line bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none">
                               <option>Rodando</option>
                               <option>Parada</option>
                               <option>Parada programada</option>
@@ -16994,20 +17010,20 @@ const custoDetalheTitulo = custoDetalheItem
                           </div>
                         </div>
                         <div>
-                          <label className="text-xs font-bold text-slate-400">Sintoma</label>
-                          <input name="sintoma" value={novaOsForm.sintoma} onChange={handleNovaOsChange} data-tour="nova-os-sintoma" className="mt-1 w-full rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none" placeholder="Ex: Barulho, travando, vazamento" />
+                          <label className="text-xs font-bold text-slate-500">Sintoma</label>
+                          <input name="sintoma" value={novaOsForm.sintoma} onChange={handleNovaOsChange} data-tour="nova-os-sintoma" className="mt-1 w-full rounded-lg border border-pcp-line bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none" placeholder="Ex: Barulho, travando, vazamento" />
                         </div>
                         <div>
-                          <label className="text-xs font-bold text-slate-400">Descricao</label>
-                          <textarea name="descricao" value={novaOsForm.descricao} onChange={handleNovaOsChange} rows={3} data-tour="nova-os-descricao" className="mt-1 w-full rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none" placeholder="Descreva a falha ou solicitacao" required />
+                          <label className="text-xs font-bold text-slate-500">Descricao</label>
+                          <textarea name="descricao" value={novaOsForm.descricao} onChange={handleNovaOsChange} rows={3} data-tour="nova-os-descricao" className="mt-1 w-full rounded-lg border border-pcp-line bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none" placeholder="Descreva a falha ou solicitacao" required />
                         </div>
                         <div>
-                          <label className="text-xs font-bold text-slate-400">Foto do problema ou componente</label>
+                          <label className="text-xs font-bold text-slate-500">Foto do problema ou componente</label>
                           <input
                             type="file"
                             accept="image/*"
                             onChange={handleNovaOsFotoChange}
-                            className="mt-1 w-full rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2 text-sm text-slate-100 file:mr-3 file:rounded-md file:border-0 file:bg-blue-600/20 file:px-3 file:py-1 file:text-xs file:font-bold file:text-blue-100 hover:file:bg-blue-600/30"
+                            className="mt-1 w-full rounded-lg border border-pcp-line bg-white px-3 py-2 text-sm text-slate-900 file:mr-3 file:rounded-md file:border-0 file:bg-pcp-navy/20 file:px-3 file:py-1 file:text-xs file:font-bold file:text-blue-700 hover:file:bg-pcp-navy/30"
                           />
                           <p className="mt-2 text-[11px] text-slate-500">Use a foto para registrar o problema ou o componente envolvido.</p>
                           {novaOsFotoPreview || novaOsForm.fotoUrl ? (
@@ -17015,7 +17031,7 @@ const custoDetalheTitulo = custoDetalheItem
                               <img
                                 src={novaOsFotoPreview || novaOsForm.fotoUrl}
                                 alt="Foto da OS"
-                                className="h-28 w-28 rounded-xl border border-slate-800 object-cover"
+                                className="h-28 w-28 rounded-xl border border-pcp-line object-cover"
                               />
                             </div>
                           ) : (
@@ -17023,22 +17039,22 @@ const custoDetalheTitulo = custoDetalheItem
                           )}
                         </div>
                         {manutencaoSaveError && (
-                          <div className="text-xs text-rose-300">
+                          <div className="text-xs text-rose-700">
                             {manutencaoSaveError}
                           </div>
                         )}
-                        <div className="flex justify-end gap-3 border-t border-slate-800 pt-4">
+                        <div className="flex justify-end gap-3 border-t border-pcp-line pt-4">
                           <button
                             type="button"
                             onClick={() => {
                               setManutencaoModalOpen(false);
                               setManutencaoEditId(null);
                             }}
-                            className="px-4 py-2 rounded-lg border border-slate-700 text-xs font-bold text-slate-300 hover:text-white hover:border-slate-500"
+                            className="px-4 py-2 rounded-lg border border-slate-300 text-xs font-bold text-slate-700 hover:text-slate-900 hover:border-slate-400"
                           >
                             Cancelar
                           </button>
-                          <button type="submit" data-tour="nova-os-salvar" className="px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-bold hover:bg-blue-500">
+                          <button type="submit" data-tour="nova-os-salvar" className="px-4 py-2 rounded-lg bg-pcp-navy text-white text-xs font-bold hover:bg-pcp-navy-hover">
                             {manutencaoEditId ? 'Salvar alteracoes' : 'Salvar OS'}
                           </button>
                         </div>
@@ -17048,26 +17064,26 @@ const custoDetalheTitulo = custoDetalheItem
                 )}
 
                 {guiaOperadorOpen && (
-                  <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 px-4 py-6">
-                    <div className="w-full max-w-lg rounded-2xl border border-slate-800 bg-slate-950 text-slate-100 shadow-2xl">
-                      <div className="flex items-center justify-between border-b border-slate-800 px-6 py-4">
+                  <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f1a33]/45 px-4 py-6">
+                    <div className="w-full max-w-lg rounded-2xl border border-pcp-line bg-white text-slate-900 shadow-2xl">
+                      <div className="flex items-center justify-between border-b border-pcp-line px-6 py-4">
                         <div>
-                          <p className="text-[10px] uppercase tracking-[0.3em] text-slate-400 font-bold">Guia do Operador</p>
-                          <h4 className="text-lg font-black text-white">{GUIA_OPERADOR_PASSOS[guiaOperadorStep].titulo}</h4>
+                          <p className="text-[10px] uppercase tracking-[0.3em] text-slate-500 font-bold">Guia do Operador</p>
+                          <h4 className="text-lg font-black text-slate-900">{GUIA_OPERADOR_PASSOS[guiaOperadorStep].titulo}</h4>
                         </div>
                         <button
                           type="button"
                           onClick={() => setGuiaOperadorOpen(false)}
-                          className="text-slate-400 hover:text-slate-200 text-xs font-bold"
+                          className="text-slate-500 hover:text-slate-900 text-xs font-bold"
                         >
                           Fechar
                         </button>
                       </div>
-                      <div className="px-6 py-5 text-sm text-slate-300">
+                      <div className="px-6 py-5 text-sm text-slate-700">
                         {GUIA_OPERADOR_PASSOS[guiaOperadorStep].texto}
                       </div>
-                      <div className="flex items-center justify-between border-t border-slate-800 px-6 py-4 text-xs">
-                        <span className="text-slate-400">
+                      <div className="flex items-center justify-between border-t border-pcp-line px-6 py-4 text-xs">
+                        <span className="text-slate-500">
                           Passo {guiaOperadorStep + 1} de {GUIA_OPERADOR_PASSOS.length}
                         </span>
                         <div className="flex items-center gap-2">
@@ -17075,7 +17091,7 @@ const custoDetalheTitulo = custoDetalheItem
                             type="button"
                             onClick={() => setGuiaOperadorStep((prev) => Math.max(prev - 1, 0))}
                             disabled={guiaOperadorStep === 0}
-                            className="rounded-full border border-slate-700 px-3 py-1 font-bold text-slate-300 disabled:opacity-40"
+                            className="rounded-full border border-slate-300 px-3 py-1 font-bold text-slate-700 disabled:opacity-40"
                           >
                             Voltar
                           </button>
@@ -17104,7 +17120,7 @@ const custoDetalheTitulo = custoDetalheItem
 
                 {tourOperadorOpen && (
                   <div className="fixed inset-0 z-[60] pointer-events-none">
-                    <div className="absolute inset-0 bg-slate-950/60" />
+                    <div className="absolute inset-0 bg-slate-50" />
                     {tourOperadorPos && (!GUIA_OPERADOR_TOUR[tourOperadorStep]?.requiresModal || manutencaoModalOpen) && (
                       <div
                         className="fixed rounded-2xl border border-cyan-400/60 shadow-[0_0_0_4px_rgba(34,211,238,0.2)]"
@@ -17119,35 +17135,35 @@ const custoDetalheTitulo = custoDetalheItem
                     )}
                     {(tourOperadorPos || (GUIA_OPERADOR_TOUR[tourOperadorStep]?.requiresModal && manutencaoModalOpen)) && (
                       <div
-                        className="fixed w-full max-w-sm rounded-2xl border border-slate-800 bg-slate-950 text-slate-100 shadow-2xl pointer-events-auto"
+                        className="fixed w-full max-w-sm rounded-2xl border border-pcp-line bg-white text-slate-900 shadow-2xl pointer-events-auto"
                         style={{
                           top: tourOperadorPos ? tourOperadorPos.top : '50%',
                           left: tourOperadorPos ? tourOperadorPos.left : '50%',
                           transform: tourOperadorPos ? tourOperadorPos.transform : 'translate(-50%, -50%)',
                         }}
                       >
-                        <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3">
+                        <div className="flex items-center justify-between border-b border-pcp-line px-5 py-3">
                           <div>
-                            <p className="text-[10px] uppercase tracking-[0.3em] text-slate-400 font-bold">Guia interativo</p>
-                            <h4 className="text-base font-black text-white">
+                            <p className="text-[10px] uppercase tracking-[0.3em] text-slate-500 font-bold">Guia interativo</p>
+                            <h4 className="text-base font-black text-slate-900">
                               {GUIA_OPERADOR_TOUR[tourOperadorStep]?.titulo}
                             </h4>
                           </div>
                           <button
                             type="button"
                             onClick={() => setTourOperadorOpen(false)}
-                            className="text-slate-400 hover:text-slate-200 text-xs font-bold"
+                            className="text-slate-500 hover:text-slate-900 text-xs font-bold"
                           >
                             Fechar
                           </button>
                         </div>
-                        <div className="px-5 py-4 text-sm text-slate-300">
+                        <div className="px-5 py-4 text-sm text-slate-700">
                           {tourOperadorPos
                             ? GUIA_OPERADOR_TOUR[tourOperadorStep]?.texto
                             : 'Localizando o campo no formulario...'}
                         </div>
-                        <div className="flex items-center justify-between border-t border-slate-800 px-5 py-3 text-xs">
-                          <span className="text-slate-400">
+                        <div className="flex items-center justify-between border-t border-pcp-line px-5 py-3 text-xs">
+                          <span className="text-slate-500">
                             Passo {tourOperadorStep + 1} de {GUIA_OPERADOR_TOUR.length}
                           </span>
                           <div className="flex items-center gap-2">
@@ -17157,7 +17173,7 @@ const custoDetalheTitulo = custoDetalheItem
                                 setTourOperadorOpen(false);
                                 setTourOperadorPos(null);
                               }}
-                              className="rounded-full border border-slate-700 px-3 py-1 font-bold text-slate-300"
+                              className="rounded-full border border-slate-300 px-3 py-1 font-bold text-slate-700"
                             >
                               Sair
                             </button>
@@ -17165,7 +17181,7 @@ const custoDetalheTitulo = custoDetalheItem
                               type="button"
                               onClick={() => setTourOperadorStep((prev) => Math.max(prev - 1, 0))}
                               disabled={tourOperadorStep === 0}
-                              className="rounded-full border border-slate-700 px-3 py-1 font-bold text-slate-300 disabled:opacity-40"
+                              className="rounded-full border border-slate-300 px-3 py-1 font-bold text-slate-700 disabled:opacity-40"
                             >
                               Voltar
                             </button>
@@ -17200,28 +17216,28 @@ const custoDetalheTitulo = custoDetalheItem
                 )}
 
                 {assumirModalOs && (
-                  <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/80 px-4 py-6">
-                    <div className="w-full max-w-lg overflow-hidden rounded-2xl bg-slate-950 text-slate-100 shadow-2xl border border-slate-800">
-                      <div className="flex items-center justify-between border-b border-slate-800 px-6 py-4">
+                  <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f1a33]/45 px-4 py-6">
+                    <div className="w-full max-w-lg overflow-hidden rounded-2xl bg-white text-slate-900 shadow-2xl border border-pcp-line">
+                      <div className="flex items-center justify-between border-b border-pcp-line px-6 py-4">
                         <div>
-                          <h3 className="text-lg font-black text-white">Assumir OS</h3>
-                          <p className="text-xs text-slate-400">
+                          <h3 className="text-lg font-black text-slate-900">Assumir OS</h3>
+                          <p className="text-xs text-slate-500">
                             Selecione o responsavel para esta ordem.
                           </p>
                         </div>
                         <button
                           type="button"
                           onClick={() => setAssumirModalOs(null)}
-                          className="text-slate-400 hover:text-white"
+                          className="text-slate-500 hover:text-slate-900"
                         >
                           <XCircle size={20} />
                         </button>
                       </div>
 
                       <div className="px-6 py-5 space-y-4">
-                        <div className="rounded-xl border border-slate-800 bg-slate-950/40 p-4">
-                          <p className="text-xs text-slate-400">OS</p>
-                          <p className="text-sm font-bold text-white">
+                        <div className="rounded-xl border border-pcp-line bg-slate-50 p-4">
+                          <p className="text-xs text-slate-500">OS</p>
+                          <p className="text-sm font-bold text-slate-900">
                             {assumirModalOs.ativo || assumirModalOs.id}
                           </p>
                           <p className="text-xs text-slate-500">
@@ -17230,13 +17246,13 @@ const custoDetalheTitulo = custoDetalheItem
                         </div>
 
                         <div>
-                          <label className="block text-xs font-bold text-slate-400 mb-2">
+                          <label className="block text-xs font-bold text-slate-500 mb-2">
                             Responsavel
                           </label>
                           <select
                             value={assumirResponsavel}
                             onChange={(e) => setAssumirResponsavel(e.target.value)}
-                            className="w-full rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-2 text-sm text-white focus:border-cyan-400 focus:outline-none"
+                            className="w-full rounded-lg border border-pcp-line bg-white px-3 py-2 text-sm text-slate-900 focus:border-cyan-400 focus:outline-none"
                           >
                             <option value="">Selecione...</option>
                             {manutencaoColaboradores.map((colab) => (
@@ -17248,17 +17264,17 @@ const custoDetalheTitulo = custoDetalheItem
                         </div>
 
                         {assumirErro && (
-                          <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+                          <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-700">
                             {assumirErro}
                           </div>
                         )}
                       </div>
 
-                      <div className="flex items-center justify-end gap-3 border-t border-slate-800 px-6 py-4">
+                      <div className="flex items-center justify-end gap-3 border-t border-pcp-line px-6 py-4">
                         <button
                           type="button"
                           onClick={() => setAssumirModalOs(null)}
-                          className="rounded-full border border-slate-700 px-4 py-2 text-xs font-bold text-slate-200 hover:bg-slate-800"
+                          className="rounded-full border border-slate-300 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100"
                         >
                           Cancelar
                         </button>
@@ -17275,7 +17291,7 @@ const custoDetalheTitulo = custoDetalheItem
                             });
                             setAssumirModalOs(null);
                           }}
-                          className="rounded-full border border-cyan-400/60 bg-cyan-500/10 px-4 py-2 text-xs font-bold text-cyan-100 hover:bg-cyan-500/20"
+                          className="rounded-full border border-cyan-400/60 bg-cyan-500/10 px-4 py-2 text-xs font-bold text-cyan-700 hover:bg-cyan-500/20"
                         >
                           Confirmar
                         </button>
@@ -17289,37 +17305,37 @@ const custoDetalheTitulo = custoDetalheItem
           )}
 
           {perfilNomeModalOpen && authUser && (
-            <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/85 px-4 py-6">
-              <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-950 text-slate-100 shadow-2xl">
-                <div className="border-b border-slate-800 px-6 py-5">
-                  <p className="text-[10px] font-bold uppercase tracking-[0.28em] text-[#8fb2e8]">Identificação</p>
-                  <h3 className="mt-2 text-lg font-black text-white">Como você quer aparecer na manutenção?</h3>
-                  <p className="mt-1 text-xs text-slate-400">
+            <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[#0f1a33]/45 px-4 py-6">
+              <div className="w-full max-w-md rounded-2xl border border-pcp-line bg-white text-slate-900 shadow-2xl">
+                <div className="border-b border-pcp-line px-6 py-5">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.28em] text-[#1f3f7a]">Identificação</p>
+                  <h3 className="mt-2 text-lg font-black text-slate-900">Como você quer aparecer na manutenção?</h3>
+                  <p className="mt-1 text-xs text-slate-500">
                     Esse nome será salvo no banco da manutenção para logs, contestação e histórico de OS.
                   </p>
                 </div>
                 <div className="px-6 py-5 space-y-4">
                   <div>
-                    <label className="block text-xs font-bold text-slate-400 mb-2">Nome exibido</label>
+                    <label className="block text-xs font-bold text-slate-500 mb-2">Nome exibido</label>
                     <input
                       value={perfilNomeInput}
                       onChange={(e) => setPerfilNomeInput(e.target.value)}
-                      className="w-full rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-2 text-sm text-white focus:border-[#2f5aa8] focus:outline-none"
+                      className="w-full rounded-lg border border-pcp-line bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#14306e] focus:outline-none"
                       placeholder="Ex: João Silva"
                     />
                     <p className="mt-2 text-[11px] text-slate-500">Login atual: {authUser.email}</p>
                   </div>
                   {perfilNomeErro ? (
-                    <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+                    <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-700">
                       {perfilNomeErro}
                     </div>
                   ) : null}
                 </div>
-                <div className="border-t border-slate-800 px-6 py-4 flex justify-end">
+                <div className="border-t border-pcp-line px-6 py-4 flex justify-end">
                   <button
                     type="button"
                     onClick={handleSalvarPerfilNome}
-                    className="rounded-full border border-[#2f5aa8]/55 bg-[#1f3f7a]/15 px-4 py-2 text-xs font-bold text-[#c3d6f5] hover:bg-[#1f3f7a]/25"
+                    className="rounded-full border border-[#14306e]/55 bg-[#1f3f7a]/15 px-4 py-2 text-xs font-bold text-[#1f3f7a] hover:bg-[#1f3f7a]/25"
                   >
                     Salvar nome
                   </button>
@@ -17329,19 +17345,19 @@ const custoDetalheTitulo = custoDetalheItem
           )}
 
           {reaberturaContexto && (
-            <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/85 px-4 py-6">
-              <div className="w-full max-w-xl rounded-2xl border border-slate-800 bg-slate-950 text-slate-100 shadow-2xl">
-                <div className="border-b border-slate-800 px-6 py-5">
-                  <p className="text-[10px] font-bold uppercase tracking-[0.28em] text-rose-300">Reabertura de OS</p>
-                  <h3 className="mt-2 text-lg font-black text-white">Essa OS foi finalizada. Deseja contestar?</h3>
-                  <p className="mt-1 text-xs text-slate-400">
+            <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[#0f1a33]/45 px-4 py-6">
+              <div className="w-full max-w-xl rounded-2xl border border-pcp-line bg-white text-slate-900 shadow-2xl">
+                <div className="border-b border-pcp-line px-6 py-5">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.28em] text-rose-700">Reabertura de OS</p>
+                  <h3 className="mt-2 text-lg font-black text-slate-900">Essa OS foi finalizada. Deseja contestar?</h3>
+                  <p className="mt-1 text-xs text-slate-500">
                     A contestação segue junto no aviso para quem receber a informação da OS reaberta.
                   </p>
                 </div>
                 <div className="px-6 py-5 space-y-4">
-                  <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-4">
-                    <p className="text-xs text-slate-400">OS</p>
-                    <p className="text-sm font-bold text-white">
+                  <div className="rounded-xl border border-pcp-line bg-slate-50 p-4">
+                    <p className="text-xs text-slate-500">OS</p>
+                    <p className="text-sm font-bold text-slate-900">
                       {reaberturaContexto.ordem?.ativo || reaberturaContexto.ordem?.id || reaberturaContexto.osId}
                     </p>
                     <p className="text-xs text-slate-500">
@@ -17353,68 +17369,68 @@ const custoDetalheTitulo = custoDetalheItem
                     <button
                       type="button"
                       onClick={() => setReaberturaStatusDestino('Aberta')}
-                      className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${reaberturaStatusDestino === 'Aberta' ? 'bg-blue-500/20 text-blue-100 border border-blue-400/30' : 'bg-slate-900 text-slate-400 border border-slate-800'}`}
+                      className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${reaberturaStatusDestino === 'Aberta' ? 'bg-blue-500/20 text-blue-700 border border-blue-400/30' : 'bg-white text-slate-500 border border-pcp-line'}`}
                     >
                       Reabrir como Aberta
                     </button>
                     <button
                       type="button"
                       onClick={() => setReaberturaStatusDestino('Contestada')}
-                      className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${reaberturaStatusDestino === 'Contestada' ? 'bg-rose-500/20 text-rose-100 border border-rose-400/30' : 'bg-slate-900 text-slate-400 border border-slate-800'}`}
+                      className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${reaberturaStatusDestino === 'Contestada' ? 'bg-rose-500/20 text-rose-700 border border-rose-400/30' : 'bg-white text-slate-500 border border-pcp-line'}`}
                     >
                       Reabrir como Contestada
                     </button>
                     <button
                       type="button"
                       onClick={() => setReaberturaStatusDestino('Em andamento')}
-                      className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${reaberturaStatusDestino === 'Em andamento' ? 'bg-amber-500/20 text-amber-100 border border-amber-400/30' : 'bg-slate-900 text-slate-400 border border-slate-800'}`}
+                      className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${reaberturaStatusDestino === 'Em andamento' ? 'bg-amber-500/20 text-amber-700 border border-amber-400/30' : 'bg-white text-slate-500 border border-pcp-line'}`}
                     >
                       Reabrir em andamento
                     </button>
                   </div>
 
-                  <div className="flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-900/40 px-4 py-3">
+                  <div className="flex items-center gap-3 rounded-xl border border-pcp-line bg-slate-50 px-4 py-3">
                     <input
                       id="contestar-os"
                       type="checkbox"
                       checked={reaberturaContestar}
                       onChange={(e) => setReaberturaContestar(e.target.checked)}
-                      className="h-4 w-4 rounded border-slate-700 bg-slate-900 text-rose-400"
+                      className="h-4 w-4 rounded border-slate-300 bg-white text-rose-400"
                     />
-                    <label htmlFor="contestar-os" className="text-sm font-semibold text-slate-200">
+                    <label htmlFor="contestar-os" className="text-sm font-semibold text-slate-800">
                       Marcar esta reabertura como contestação
                     </label>
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-400 mb-2">Motivo da contestação</label>
+                    <label className="block text-xs font-bold text-slate-500 mb-2">Motivo da contestação</label>
                     <textarea
                       value={reaberturaMotivo}
                       onChange={(e) => setReaberturaMotivo(e.target.value)}
                       rows={4}
-                      className="w-full rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-2 text-sm text-white focus:border-rose-400 focus:outline-none"
+                      className="w-full rounded-lg border border-pcp-line bg-white px-3 py-2 text-sm text-slate-900 focus:border-rose-400 focus:outline-none"
                       placeholder="Ex: O serviço foi finalizado, mas a falha continuou no equipamento."
                     />
                   </div>
 
                   {reaberturaErro ? (
-                    <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+                    <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-700">
                       {reaberturaErro}
                     </div>
                   ) : null}
                 </div>
-                <div className="border-t border-slate-800 px-6 py-4 flex items-center justify-end gap-3">
+                <div className="border-t border-pcp-line px-6 py-4 flex items-center justify-end gap-3">
                   <button
                     type="button"
                     onClick={fecharModalReabertura}
-                    className="rounded-full border border-slate-700 px-4 py-2 text-xs font-bold text-slate-200 hover:bg-slate-800"
+                    className="rounded-full border border-slate-300 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100"
                   >
                     Cancelar
                   </button>
                   <button
                     type="button"
                     onClick={confirmarReaberturaOs}
-                    className="rounded-full border border-rose-400/60 bg-rose-500/10 px-4 py-2 text-xs font-bold text-rose-100 hover:bg-rose-500/20"
+                    className="rounded-full border border-rose-400/60 bg-rose-500/10 px-4 py-2 text-xs font-bold text-rose-700 hover:bg-rose-500/20"
                   >
                     Reabrir OS
                   </button>
@@ -17441,15 +17457,15 @@ const custoDetalheTitulo = custoDetalheItem
           {abaAtiva === 'configuracao' && (
              <div className="space-y-8 animate-in slide-in-from-top duration-500">
                 <div className="flex bg-white p-1 rounded-xl shadow-sm border border-slate-200 w-fit">
-                   <button onClick={() => setSubAbaConfig('processos')} className={`px-6 py-2 rounded-lg text-xs font-bold transition-all ${subAbaConfig === 'processos' ? 'bg-blue-600 text-white shadow-md' : 'text-slate-400'}`}>Processos</button>
-                   <button onClick={() => setSubAbaConfig('maquinas')} className={`px-6 py-2 rounded-lg text-xs font-bold transition-all ${subAbaConfig === 'maquinas' ? 'bg-blue-600 text-white shadow-md' : 'text-slate-400'}`}>Ativos</button>
-                   <button onClick={() => setSubAbaConfig('equipe')} className={`px-6 py-2 rounded-lg text-xs font-bold transition-all ${subAbaConfig === 'equipe' ? 'bg-blue-600 text-white shadow-md' : 'text-slate-400'}`}>Equipe</button>
+                   <button onClick={() => setSubAbaConfig('processos')} className={`px-6 py-2 rounded-lg text-xs font-bold transition-all ${subAbaConfig === 'processos' ? 'bg-pcp-navy text-white shadow-md' : 'text-slate-400'}`}>Processos</button>
+                   <button onClick={() => setSubAbaConfig('maquinas')} className={`px-6 py-2 rounded-lg text-xs font-bold transition-all ${subAbaConfig === 'maquinas' ? 'bg-pcp-navy text-white shadow-md' : 'text-slate-400'}`}>Ativos</button>
+                   <button onClick={() => setSubAbaConfig('equipe')} className={`px-6 py-2 rounded-lg text-xs font-bold transition-all ${subAbaConfig === 'equipe' ? 'bg-pcp-navy text-white shadow-md' : 'text-slate-400'}`}>Equipe</button>
                 </div>
 
                 {subAbaConfig === 'processos' && (
                   <div className="space-y-6">
                     <div className="bg-white border border-slate-200 p-8 rounded-2xl shadow-sm">
-                    <h3 className="text-xl font-bold text-slate-800 mb-6 flex items-center gap-2"><Layers size={22} className="text-blue-600" /> Setores Estruturais</h3>
+                    <h3 className="text-xl font-bold text-slate-800 mb-6 flex items-center gap-2"><Layers size={22} className="text-pcp-navy" /> Setores Estruturais</h3>
                     <form className="flex flex-wrap gap-4 mb-8" onSubmit={async (e) => {
                       e.preventDefault();
                       const v = e.target.elements.novoSetor.value;
@@ -17457,7 +17473,7 @@ const custoDetalheTitulo = custoDetalheItem
                       e.target.reset();
                     }}>
                        <input name="novoSetor" type="text" className="flex-1 bg-slate-50 border border-slate-200 rounded-lg p-3 text-sm outline-none" placeholder="Ex: Acabamento" />
-                       <button type="submit" className="bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 px-8 rounded-lg flex items-center gap-2"><Plus size={18}/> Criar</button>
+                       <button type="submit" className="bg-pcp-navy hover:bg-pcp-navy-hover text-white font-bold py-3 px-8 rounded-lg flex items-center gap-2"><Plus size={18}/> Criar</button>
                     </form>
                     {setoresErro && (
                       <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-600">
@@ -17474,7 +17490,7 @@ const custoDetalheTitulo = custoDetalheItem
                     </div>
                     </div>
                     <div className="bg-white border border-slate-200 p-8 rounded-2xl shadow-sm">
-                      <h3 className="text-xl font-bold text-slate-800 mb-6 flex items-center gap-2"><UserCog size={22} className="text-blue-600" /> Supervisores</h3>
+                      <h3 className="text-xl font-bold text-slate-800 mb-6 flex items-center gap-2"><UserCog size={22} className="text-pcp-navy" /> Supervisores</h3>
                       <form className="flex gap-4 mb-8" onSubmit={(e) => {
                         e.preventDefault();
                         const v = e.target.elements.novoSupervisor.value;
@@ -17486,7 +17502,7 @@ const custoDetalheTitulo = custoDetalheItem
                         e.target.reset();
                       }}>
                         <input name="novoSupervisor" type="text" className="flex-1 bg-slate-50 border border-slate-200 rounded-lg p-3 text-sm outline-none" placeholder="Ex: Thalles" />
-                        <button type="submit" className="bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 px-8 rounded-lg flex items-center gap-2"><Plus size={18}/> Criar</button>
+                        <button type="submit" className="bg-pcp-navy hover:bg-pcp-navy-hover text-white font-bold py-3 px-8 rounded-lg flex items-center gap-2"><Plus size={18}/> Criar</button>
                       </form>
                       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                         {listaGestores.map((g) => (
@@ -17520,7 +17536,7 @@ const custoDetalheTitulo = custoDetalheItem
                                   <button
                                     type="button"
                                     onClick={() => iniciarEdicaoSupervisor(g)}
-                                    className="text-xs font-bold text-blue-600 hover:text-blue-500"
+                                    className="text-xs font-bold text-pcp-navy hover:text-blue-500"
                                   >
                                     Editar
                                   </button>
@@ -17545,7 +17561,7 @@ const custoDetalheTitulo = custoDetalheItem
 
                 {subAbaConfig === 'maquinas' && (
                   <div className="bg-white border border-slate-200 p-8 rounded-2xl shadow-sm">
-                    <h3 className="text-xl font-bold text-slate-800 mb-6 flex items-center gap-2"><Cpu size={22} className="text-blue-600" /> Cadastro de Ativos</h3>
+                    <h3 className="text-xl font-bold text-slate-800 mb-6 flex items-center gap-2"><Cpu size={22} className="text-pcp-navy" /> Cadastro de Ativos</h3>
                     <form className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4" onSubmit={async (e) => {
                       e.preventDefault();
                       const n = e.target.elements.nomeMaq.value;
@@ -17598,7 +17614,7 @@ const custoDetalheTitulo = custoDetalheItem
                            </select>
                          )}
                        </div>
-                       <button type="submit" className="bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 px-8 rounded-lg flex items-center gap-2"><Plus size={18}/> Salvar</button>
+                       <button type="submit" className="bg-pcp-navy hover:bg-pcp-navy-hover text-white font-bold py-3 px-8 rounded-lg flex items-center gap-2"><Plus size={18}/> Salvar</button>
                     </form>
                     {bensSeedDone && !bensSeedError && (
                       <div className="mb-4 text-xs font-semibold text-emerald-600">
@@ -17634,7 +17650,7 @@ const custoDetalheTitulo = custoDetalheItem
                          <div key={m.id} className="bg-white border border-slate-200 p-4 rounded-xl flex justify-between items-center border-l-4 border-l-blue-600 shadow-sm">
                             <div>
                               <p className="font-bold text-slate-800 text-sm">{m.nome}</p>
-                              <p className="text-[10px] text-blue-600 font-bold uppercase">{m.setor}</p>
+                              <p className="text-[10px] text-pcp-navy font-bold uppercase">{m.setor}</p>
                               {normalizarTexto(m.setor) === 'industria' && (
                                 <p className="text-[10px] font-bold uppercase text-emerald-600">
                                   {m.processo ? `Processo: ${m.processo}` : 'Sem processo'}
@@ -17645,7 +17661,7 @@ const custoDetalheTitulo = custoDetalheItem
                               {normalizarTexto(m.setor) === 'industria' && (
                                 <button
                                   type="button"
-                                  className="text-xs font-bold text-blue-600 hover:text-blue-500"
+                                  className="text-xs font-bold text-pcp-navy hover:text-blue-500"
                                   onClick={() => {
                                     setProcessoEditId(m.id);
                                     setProcessoEditValue(m.processo || '');
@@ -17655,7 +17671,7 @@ const custoDetalheTitulo = custoDetalheItem
                                   Editar
                                 </button>
                               )}
-                              <Trash2 size={16} className="text-slate-200 hover:text-rose-500 cursor-pointer" onClick={() => handleExcluirMaquina(m.id)} />
+                              <Trash2 size={16} className="text-slate-400 hover:text-rose-500 cursor-pointer" onClick={() => handleExcluirMaquina(m.id)} />
                             </div>
                           </div>
                        ))}
@@ -17715,7 +17731,7 @@ const custoDetalheTitulo = custoDetalheItem
                               <button
                                 type="button"
                                 onClick={handleSalvarProcessoMaquina}
-                                className="px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-bold hover:bg-blue-500"
+                                className="px-4 py-2 rounded-lg bg-pcp-navy text-white text-xs font-bold hover:bg-pcp-navy-hover"
                               >
                                 Salvar
                               </button>
@@ -17729,7 +17745,7 @@ const custoDetalheTitulo = custoDetalheItem
 
                 {subAbaConfig === 'equipe' && (
                   <div className="bg-white border border-slate-200 p-8 rounded-2xl shadow-sm">
-                    <h3 className="text-xl font-bold text-slate-800 mb-6 flex items-center gap-2"><UserCog size={22} className="text-blue-600" /> Gerenciamento de Pessoal</h3>
+                    <h3 className="text-xl font-bold text-slate-800 mb-6 flex items-center gap-2"><UserCog size={22} className="text-pcp-navy" /> Gerenciamento de Pessoal</h3>
                     <form className="grid grid-cols-1 md:grid-cols-5 gap-4 mb-8" onSubmit={(e) => {
                       e.preventDefault();
                       const n = e.target.elements.nome.value;
@@ -17745,13 +17761,13 @@ const custoDetalheTitulo = custoDetalheItem
                        <select name="gestor" className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-xs outline-none">
                          {listaGestores.map((m) => <option key={m}>{m}</option>)}
                        </select>
-                       <button type="submit" className="bg-blue-600 text-white font-bold rounded-lg flex items-center justify-center gap-2 text-xs"><Plus size={14}/> Cadastrar</button>
+                       <button type="submit" className="bg-pcp-navy text-white font-bold rounded-lg flex items-center justify-center gap-2 text-xs"><Plus size={14}/> Cadastrar</button>
                     </form>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                        {colaboradores.map(c => (
                          <div key={c.id} className="p-4 bg-slate-50 border border-slate-200 rounded-xl flex justify-between items-center group">
                             <div><p className="font-bold text-slate-800 text-xs">{c.nome}</p><p className="text-[9px] text-slate-400 font-bold uppercase">{c.cargo} ? {c.setor}</p></div>
-                            <Trash2 size={14} className="text-slate-200 hover:text-rose-500 cursor-pointer" onClick={() => setColaboradores(colaboradores.filter(x => x.id !== c.id))} />
+                            <Trash2 size={14} className="text-slate-400 hover:text-rose-500 cursor-pointer" onClick={() => setColaboradores(colaboradores.filter(x => x.id !== c.id))} />
                          </div>
                        ))}
                     </div>
@@ -17826,6 +17842,7 @@ const custoDetalheTitulo = custoDetalheItem
       </main>
 
       {/* Menu Mobile Inferior */}
+      {MODULOS_LEGADOS_ATIVOS && (<>
       {menuMobileMaisAberto && (
         <div
           className="md:hidden fixed inset-0 z-30"
@@ -17894,6 +17911,7 @@ const custoDetalheTitulo = custoDetalheItem
           )}
         </div>
       </nav>
+      </>)}
     </div>
   );
 }
