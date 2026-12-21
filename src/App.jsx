@@ -1601,6 +1601,7 @@ export default function App() {
     'joaopaulo@metalosa.com.br',
     'superprod01@metalosa.com.br',
     'pcp5@metalosa.com.br',
+    'industria@metalosa.com.br',
   ];
   const podeVerColeta = COLETA_USUARIOS.includes(emailLogado);
   const manutencaoRestritaEmails = [
