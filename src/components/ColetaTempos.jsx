@@ -44,7 +44,6 @@ export default function ColetaTempos({ usuario }) {
   const [dados, setDados] = useState(() => lerLocal(LISTAS_COLETA[0].id));
   const [aberto, setAberto] = useState(null); // id do item aberto
   const [proc, setProc] = useState('');
-  const [dia, setDia] = useState('');
   const [status, setStatus] = useState('');
   const [busca, setBusca] = useState('');
   const [aviso, setAviso] = useState('');
@@ -62,7 +61,6 @@ export default function ColetaTempos({ usuario }) {
     setDados(lerLocal(listaId));
     setAberto(null);
     setProc('');
-    setDia('');
     primeiroSnap.current = true;
     setNuvem('conectando');
     return ouvirColeta(
@@ -144,18 +142,44 @@ export default function ColetaTempos({ usuario }) {
     return m;
   }, [itens, dados]);
 
-  const dias = useMemo(() => [...new Set(itens.map((i) => i.dia))], [itens]);
+  const contagem = useMemo(() => {
+    const c = { 'A fazer': 0, 'Em andamento': 0, Coletado: 0, Validado: 0 };
+    itens.forEach((i) => {
+      c[(dados.r[i.id] || {}).st || 'A fazer'] += 1;
+    });
+    return c;
+  }, [itens, dados]);
+
+  const ORDEM_ST = { 'Em andamento': 0, 'A fazer': 1, Coletado: 2, Validado: 3 };
+  const ordemProc = Object.keys(lista.processos);
 
   const filtrados = useMemo(() => {
     const q = busca.trim().toLowerCase();
     return itens.filter(
       (i) =>
         (!proc || i.proc === proc) &&
-        (!dia || i.dia === dia) &&
         (!status || ((dados.r[i.id] || {}).st || 'A fazer') === status) &&
         (!q || `${i.codigo} ${i.desc}`.toLowerCase().includes(q))
     );
-  }, [itens, proc, dia, status, busca, dados]);
+  }, [itens, proc, status, busca, dados]);
+
+  // Agrupa por processo; dentro de cada um, o que falta vem primeiro.
+  const grupos = useMemo(() => {
+    const m = {};
+    filtrados.forEach((i) => {
+      (m[i.proc] ||= []).push(i);
+    });
+    return ordemProc
+      .filter((k) => m[k])
+      .map((k) => ({
+        proc: k,
+        itens: m[k].sort(
+          (a, b) =>
+            ORDEM_ST[(dados.r[a.id] || {}).st || 'A fazer'] - ORDEM_ST[(dados.r[b.id] || {}).st || 'A fazer']
+        ),
+      }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filtrados, dados]);
 
   const exportarCsv = () => {
     const cab = [
@@ -263,6 +287,30 @@ export default function ColetaTempos({ usuario }) {
         />
       ) : (
         <>
+          {/* Situação */}
+          <div className="px-4 md:px-6 mb-3">
+            <div className="flex flex-wrap border border-pcp-line bg-white rounded overflow-hidden">
+              {[
+                ['A fazer', 'Faltam coletar', 'text-pcp-ink'],
+                ['Em andamento', 'Em andamento', 'text-[#8a6100]'],
+                ['Coletado', 'Coletados', 'text-[#1e6b3a]'],
+                ['Validado', 'Validados', 'text-pcp-navy'],
+              ].map(([st, rotulo, tom]) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => setStatus(status === st ? '' : st)}
+                  className={`flex-1 min-w-[130px] text-left px-4 py-2.5 border-r border-pcp-line last:border-r-0 ${
+                    status === st ? 'bg-[#f4f7fc] shadow-[inset_0_-2px_0_#14306e]' : 'hover:bg-pcp-side'
+                  }`}
+                >
+                  <div className={`text-[22px] font-bold leading-none tabular-nums ${tom}`}>{contagem[st]}</div>
+                  <div className="text-[12px] text-pcp-muted mt-1">{rotulo}</div>
+                </button>
+              ))}
+            </div>
+          </div>
+
           {/* Processos */}
           <div className="px-4 md:px-6">
             <div className="flex flex-wrap gap-2">
@@ -271,7 +319,7 @@ export default function ColetaTempos({ usuario }) {
                 onClick={() => setProc('')}
                 className={`px-3 h-9 text-[13px] rounded border ${!proc ? 'bg-pcp-navy text-white border-pcp-navy' : 'bg-white text-pcp-ink border-pcp-line hover:bg-pcp-side'}`}
               >
-                Todos os processos ({feitos}/{itens.length})
+                Todos os processos (faltam {itens.length - feitos})
               </button>
               {Object.keys(lista.processos)
                 .filter((k) => porProc[k])
@@ -282,7 +330,10 @@ export default function ColetaTempos({ usuario }) {
                     onClick={() => setProc(proc === k ? '' : k)}
                     className={`px-3 h-9 text-[13px] rounded border ${proc === k ? 'bg-pcp-navy text-white border-pcp-navy' : 'bg-white text-pcp-ink border-pcp-line hover:bg-pcp-side'}`}
                   >
-                    {lista.processos[k]} <span className="opacity-70">({porProc[k].feitos}/{porProc[k].total})</span>
+                    {lista.processos[k]}{' '}
+                    <span className={proc === k ? 'opacity-80' : porProc[k].feitos === porProc[k].total ? 'text-[#1e6b3a]' : 'text-pcp-muted'}>
+                      {porProc[k].feitos === porProc[k].total ? '✓ completo' : `faltam ${porProc[k].total - porProc[k].feitos}`}
+                    </span>
                   </button>
                 ))}
             </div>
@@ -290,12 +341,6 @@ export default function ColetaTempos({ usuario }) {
 
           {/* Filtros e backup */}
           <div className="px-4 md:px-6 mt-3 flex flex-wrap gap-2 items-center">
-            <select className={`${inputCls} !w-auto`} value={dia} onChange={(e) => setDia(e.target.value)}>
-              <option value="">Todos os dias</option>
-              {dias.map((d) => (
-                <option key={d} value={d}>{`Dia ${d}/12`}</option>
-              ))}
-            </select>
             <select className={`${inputCls} !w-auto`} value={status} onChange={(e) => setStatus(e.target.value)}>
               <option value="">Todos os status</option>
               {STATUS.map((s) => (
@@ -319,33 +364,47 @@ export default function ColetaTempos({ usuario }) {
           {/* Lista */}
           <div className="px-4 md:px-6 mt-3 pb-8 space-y-1.5">
             {filtrados.length === 0 && <p className="text-[13px] text-pcp-muted py-6">Nenhum item neste filtro.</p>}
-            {filtrados.map((i, idx) => {
-              const r = reg(i.id);
-              const a = resultado(r, i.metodo);
-              const novoDia = idx === 0 || filtrados[idx - 1].dia !== i.dia;
+            {grupos.map((g) => {
+              const t = porProc[g.proc];
               return (
-                <React.Fragment key={i.id}>
-                  {novoDia && !dia && <div className="pt-3 pb-1 text-[13px] font-bold text-pcp-navy">Dia {i.dia}/12</div>}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAberto(i.id);
-                      window.scrollTo(0, 0);
-                    }}
-                    className={`w-full text-left flex items-center gap-3 bg-white border border-pcp-line border-l-[5px] ${BARRA_STATUS[r.st]} rounded px-3 py-2.5 hover:bg-pcp-side`}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="text-[14px] text-pcp-ink truncate">
-                        <b>{i.codigo}</b> {i.desc}
-                      </div>
-                      <div className="text-[12px] text-pcp-muted truncate">
-                        {lista.processos[i.proc]} · método {i.metodo} · {i.un}
-                        {a ? ` · ${a.min.toFixed(2)} min/${i.un}` : ''}
-                      </div>
+                <div key={g.proc} className="pt-3">
+                  {!proc && (
+                    <div className="flex items-baseline justify-between pb-1.5">
+                      <span className="text-[13px] font-bold text-pcp-navy">{lista.processos[g.proc]}</span>
+                      <span className="text-[12px] text-pcp-muted">
+                        {t.feitos} de {t.total} coletados
+                      </span>
                     </div>
-                    <span className={`shrink-0 text-[11px] px-2 py-0.5 rounded border ${COR_STATUS[r.st]}`}>{r.st}</span>
-                  </button>
-                </React.Fragment>
+                  )}
+                  <div className="space-y-1.5">
+                    {g.itens.map((i) => {
+                      const r = reg(i.id);
+                      const a = resultado(r, i.metodo);
+                      return (
+                        <button
+                          key={i.id}
+                          type="button"
+                          onClick={() => {
+                            setAberto(i.id);
+                            window.scrollTo(0, 0);
+                          }}
+                          className={`w-full text-left flex items-center gap-3 bg-white border border-pcp-line border-l-[5px] ${BARRA_STATUS[r.st]} rounded px-3 py-2.5 hover:bg-pcp-side`}
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="text-[14px] text-pcp-ink truncate">
+                              <b>{i.codigo}</b> {i.desc}
+                            </div>
+                            <div className="text-[12px] text-pcp-muted truncate">
+                              Método {i.metodo} · {i.un}
+                              {a ? ` · ${a.min.toFixed(2)} min/${i.un}` : ''}
+                            </div>
+                          </div>
+                          <span className={`shrink-0 text-[11px] px-2 py-0.5 rounded border ${COR_STATUS[r.st]}`}>{r.st}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               );
             })}
           </div>
@@ -413,7 +472,7 @@ function Detalhe({ item, lista, r, onChange, onVoltar }) {
           {item.codigo} {item.desc}
         </h2>
         <p className="text-[12px] text-pcp-muted mt-0.5">
-          {lista.processos[item.proc]} · método {item.metodo} · unidade {item.un} · previsto dia {item.dia}/12
+          {lista.processos[item.proc]} · método {item.metodo} · unidade {item.un}
         </p>
         <div className="grid grid-cols-2 gap-3 mt-3">
           <label className="block">
