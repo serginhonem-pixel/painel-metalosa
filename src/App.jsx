@@ -16,6 +16,7 @@ import PainelOperacaoDiaria from './components/PainelOperacaoDiaria';
 import MrpAco from './components/MrpAco';
 import Rastreabilidade from './components/Rastreabilidade';
 import OpsImpressao from './components/OpsImpressao';
+import ColetaTempos from './components/ColetaTempos';
 import ReceberOps from './components/ReceberOps';
 import { pedidoDeRecebimento, PARAM_RECEBER_OPS } from './ops/recebimento';
 import { computeCostBreakdown } from './services/costing';
@@ -109,6 +110,7 @@ const MODULOS_LEGADOS_ATIVOS = false;
 
 const ITENS_MENU_TODOS = [
   { id: 'ops', label: 'OPs para impressão', labelCurto: 'OPs', icon: Printer },
+  { id: 'coleta', label: 'Coleta de tempos', labelCurto: 'Tempos', icon: Timer },
   { id: 'dashboard-tv', label: 'Dashboard TV', icon: LayoutDashboard, legado: true },
   { id: 'executivo', label: 'Painel Executivo', icon: LayoutDashboard, legado: true },
   { id: 'faturamento', label: 'Faturamento', icon: DollarSign, legado: true },
@@ -1592,6 +1594,15 @@ export default function App() {
   const emailLogado = authUser?.email?.toLowerCase() || '';
   const podeVerOps = OPS_LEITORES.includes(emailLogado);
   const podePublicarOps = OPS_PUBLICADORES.includes(emailLogado);
+  // Aba "Coleta de tempos": só estes usuários.
+  const COLETA_USUARIOS = [
+    'pcp@metalosa.com.br',
+    'engprocesso@metalosa.com.br',
+    'joaopaulo@metalosa.com.br',
+    'superprod01@metalosa.com.br',
+    'pcp5@metalosa.com.br',
+  ];
+  const podeVerColeta = COLETA_USUARIOS.includes(emailLogado);
   const manutencaoRestritaEmails = [
     'manutencao@metalosa.com.br',
     'engsegtrab@metalosa.com.br',
@@ -1737,12 +1748,12 @@ export default function App() {
     const itens = [
       ...ITENS_MENU.filter((item) => item.id === 'manutencao'),
       ...ITENS_MENU.filter((item) => item.id !== 'manutencao'),
-    ].filter((item) => item.id !== 'ops' || podeVerOps);
+    ].filter((item) => (item.id !== 'ops' || podeVerOps) && (item.id !== 'coleta' || podeVerColeta));
     if (isManutencaoOnly) {
-      return itens.filter((item) => item.id === 'manutencao' || item.id === 'ops');
+      return itens.filter((item) => item.id === 'manutencao' || item.id === 'ops' || item.id === 'coleta');
     }
     return itens;
-  }, [isManutencaoOnly, podeVerOps]);
+  }, [isManutencaoOnly, podeVerOps, podeVerColeta]);
 
   const MENU_MOBILE_PRINCIPAL_IDS = ['dashboard-tv', 'executivo', 'faturamento', 'manutencao', 'configuracao'];
   const menuItemsPrincipais = useMemo(
@@ -4089,13 +4100,16 @@ body{font-family:"Segoe UI",Helvetica,Arial,sans-serif;color:#0f172a;background:
   };
 
   useEffect(() => {
-    if (isManutencaoOnly && abaAtiva !== 'manutencao' && abaAtiva !== 'ops') {
+    if (isManutencaoOnly && abaAtiva !== 'manutencao' && abaAtiva !== 'ops' && abaAtiva !== 'coleta') {
       setAbaAtiva('manutencao');
     }
-    if (abaAtiva === 'ops' && authUser && !podeVerOps) {
+    if (
+      authUser &&
+      ((abaAtiva === 'ops' && !podeVerOps) || (abaAtiva === 'coleta' && !podeVerColeta))
+    ) {
       setAbaAtiva('manutencao');
     }
-  }, [isManutencaoOnly, abaAtiva, authUser, podeVerOps]);
+  }, [isManutencaoOnly, abaAtiva, authUser, podeVerOps, podeVerColeta]);
 
   useEffect(() => {
     if (isManutencaoOnly && dashboardView !== 'manutencao') {
@@ -11291,12 +11305,15 @@ const custoDetalheTitulo = custoDetalheItem
       </header>
 
       {/* Conteúdo Principal */}
-      <main className={`flex-1 min-w-0 ${abaAtiva === 'ops' ? '' : `px-4 md:px-6 py-5 ${abaAtiva === 'dashboard-tv' ? 'pb-4' : 'pb-8'}`}`}>
+      <main className={`flex-1 min-w-0 ${(abaAtiva === 'ops' || abaAtiva === 'coleta') ? '' : `px-4 md:px-6 py-5 ${abaAtiva === 'dashboard-tv' ? 'pb-4' : 'pb-8'}`}`}>
         {abaAtiva === 'ops' && podeVerOps && (
             <OpsImpressao
               usuario={currentUserLabel || authUser?.email || ''}
               podeGerenciar={podePublicarOps}
             />
+        )}
+        {abaAtiva === 'coleta' && podeVerColeta && (
+          <ColetaTempos usuario={currentUserLabel || authUser?.email || ''} />
         )}
         {abaAtiva === 'configuracao' && (
           <header className="w-full mb-5">
