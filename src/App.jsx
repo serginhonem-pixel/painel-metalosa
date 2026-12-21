@@ -4430,11 +4430,18 @@ body{font-family:"Segoe UI",Helvetica,Arial,sans-serif;color:#0f172a;background:
       setMaquinasErro('Sem permissao para salvar maquinas.');
       return;
     }
-    const setorLimpo = String(setor || '').trim();
-    const processoLimpoBase = String(processo || '').trim();
-    const processoLimpo =
-      normalizarTexto(setorLimpo) === 'industria' ? processoLimpoBase : '';
+    const processoBase = String(processo || '').trim();
+    // "Industria" é só o agrupador: a máquina vai para o setor escolhido (ex.: Aro),
+    // igual às máquinas da base (setor = processo).
+    const setorLimpo =
+      normalizarTexto(setor) === 'industria' && processoBase ? processoBase : String(setor || '').trim();
+    const processoLimpo = ['industria', 'transporte'].includes(normalizarTexto(setorLimpo)) ? '' : setorLimpo;
     const baseId = normalizarIdFirestore(nomeLimpo);
+    const nomeNorm = normalizarTexto(nomeLimpo);
+    if (listaMaquinas.some((item) => normalizarTexto(item.nome) === nomeNorm)) {
+      setMaquinasErro(`Já existe um ativo chamado "${nomeLimpo}".`);
+      return false;
+    }
     const existe = listaMaquinas.some((item) => item.id === baseId);
     const id = baseId && !existe ? baseId : `${baseId || 'maquina'}-${Date.now()}`;
     const payload = {
@@ -15824,7 +15831,8 @@ const custoDetalheTitulo = custoDetalheItem
                             const n = e.target.elements.nomeMaq.value;
                             const cc = novoAtivoCc;
                             const processo = normalizarTexto(cc) === 'industria' ? novoAtivoProcesso : '';
-                            await handleSalvarMaquina(n, cc, processo);
+                            const salvou = await handleSalvarMaquina(n, cc, processo);
+                            if (salvou === false) return;
                             e.target.reset();
                             handleResetNovoAtivoForm();
                           }}
@@ -17584,7 +17592,8 @@ const custoDetalheTitulo = custoDetalheItem
                       const n = e.target.elements.nomeMaq.value;
                       const cc = novoAtivoCc;
                       const processo = normalizarTexto(cc) === 'industria' ? novoAtivoProcesso : '';
-                      await handleSalvarMaquina(n, cc, processo);
+                      const salvou = await handleSalvarMaquina(n, cc, processo);
+                      if (salvou === false) return;
                       e.target.reset();
                       handleResetNovoAtivoForm();
                     }}>
