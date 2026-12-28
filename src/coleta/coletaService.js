@@ -19,6 +19,8 @@ export const registroVazio = () => ({
   ppc: '',
   data: '',
   col: '',
+  coletadoPor: '', // usuário logado que marcou como coletado
+  coletadoEm: '', // AAAA-MM-DDTHH:MM, hora local
 });
 
 // Normaliza o que vier do aparelho ou do Firestore.
@@ -37,8 +39,30 @@ export const normalizarRegistro = (r) => {
     ppc: txt(r.ppc, 8),
     data: txt(r.data, 10),
     col: txt(r.col, 80),
+    coletadoPor: txt(r.coletadoPor, 80),
+    coletadoEm: txt(r.coletadoEm, 16),
   };
 };
+
+export const foiColetado = (r) => r?.st === 'Coletado' || r?.st === 'Validado';
+
+// Data e hora local (toISOString é UTC: depois das 21h já viraria o dia seguinte).
+export const agoraLocal = () => {
+  const d = new Date();
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+};
+
+// Carimba quem coletou e quando, na passagem para coletado. Edições e validação posteriores não mudam o carimbo.
+export function carimbarColeta(atual, prox, usuario, quando = agoraLocal()) {
+  if (!foiColetado(prox)) return { ...prox, coletadoPor: '', coletadoEm: '' };
+  if (!foiColetado(atual)) return { ...prox, coletadoPor: String(usuario || '').slice(0, 80), coletadoEm: quando };
+  // Coletado antes de existir o carimbo: preserva o coletor e a data que já estavam no registro.
+  return {
+    ...prox,
+    coletadoPor: atual.coletadoPor || atual.col,
+    coletadoEm: atual.coletadoEm || atual.data,
+  };
+}
 
 // Média dos ciclos válidos (sem o 1º), em min por unidade.
 export function resultado(r, metodo) {

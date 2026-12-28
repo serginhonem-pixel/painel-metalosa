@@ -1605,6 +1605,8 @@ export default function App() {
     'industria@metalosa.com.br',
   ];
   const podeVerColeta = COLETA_USUARIOS.includes(emailLogado);
+  // Painel de acompanhamento das coletas (por dia e por usuário): só o PCP.
+  const podeAcompanharColeta = emailLogado === 'pcp@metalosa.com.br';
   const manutencaoRestritaEmails = [
     'manutencao@metalosa.com.br',
     'engsegtrab@metalosa.com.br',
@@ -11322,7 +11324,7 @@ const custoDetalheTitulo = custoDetalheItem
             />
         )}
         {abaAtiva === 'coleta' && podeVerColeta && (
-          <ColetaTempos usuario={currentUserLabel || authUser?.email || ''} />
+          <ColetaTempos usuario={currentUserLabel || authUser?.email || ''} podeAcompanhar={podeAcompanharColeta} />
         )}
         {abaAtiva === 'configuracao' && (
           <header className="w-full mb-5">
