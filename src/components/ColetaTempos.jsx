@@ -1,9 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Download, Pause, Play, Timer, Upload } from 'lucide-react';
 import { LISTAS_COLETA } from '../coleta/listas';
+import AcompanhamentoColeta from './AcompanhamentoColeta';
 import {
   NUM_CICLOS,
   STATUS,
+  agoraLocal,
+  carimbarColeta,
   gravarLocal,
   lerLocal,
   normalizarRegistro,
@@ -38,7 +41,8 @@ const baixar = (nome, txt, tipo) => {
 };
 const agora = () => new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
 
-export default function ColetaTempos({ usuario }) {
+export default function ColetaTempos({ usuario, podeAcompanhar = false }) {
+  const [visao, setVisao] = useState('lista');
   const [listaId, setListaId] = useState(LISTAS_COLETA[0].id);
   const lista = LISTAS_COLETA.find((l) => l.id === listaId) || LISTAS_COLETA[0];
   const [dados, setDados] = useState(() => lerLocal(LISTAS_COLETA[0].id));
@@ -102,8 +106,8 @@ export default function ColetaTempos({ usuario }) {
     (id, mudanca) => {
       const base = dadosRef.current;
       const atual = base.r[id] || registroVazio();
-      const prox = normalizarRegistro({ ...atual, ...mudanca });
-      if (prox.st !== 'A fazer' && !prox.data) prox.data = new Date().toISOString().slice(0, 10);
+      const prox = carimbarColeta(atual, normalizarRegistro({ ...atual, ...mudanca }), usuario);
+      if (prox.st !== 'A fazer' && !prox.data) prox.data = agoraLocal().slice(0, 10);
       prox.col = base.coletor || '';
       const novo = { ...base, r: { ...base.r, [id]: prox } };
       dadosRef.current = novo;
@@ -270,9 +274,29 @@ export default function ColetaTempos({ usuario }) {
             {aviso}
           </div>
         )}
+        {podeAcompanhar && !item && (
+          <div className="mt-4 flex gap-2">
+            {[
+              ['lista', 'Lista de itens'],
+              ['acompanhamento', 'Acompanhamento por dia'],
+            ].map(([id, rotulo]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={visao === id}
+                onClick={() => setVisao(id)}
+                className={`px-3 h-9 text-[13px] rounded border ${visao === id ? 'bg-pcp-navy text-white border-pcp-navy' : 'bg-white text-pcp-ink border-pcp-line hover:bg-pcp-side'}`}
+              >
+                {rotulo}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
-      {item ? (
+      {podeAcompanhar && !item && visao === 'acompanhamento' ? (
+        <AcompanhamentoColeta lista={lista} registros={dados.r} onAbrir={setAberto} />
+      ) : item ? (
         <Detalhe
           key={item.id}
           item={item}
